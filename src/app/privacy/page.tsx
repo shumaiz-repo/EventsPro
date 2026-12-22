@@ -52,7 +52,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="How long we keep it">
-        <p>We keep an event&apos;s data until its organiser asks us to delete it. A guest removed from a list disappears from the app at once, but a hidden copy stays in the database until the event&apos;s data is deleted. Copies that people downloaded or saved in their own Drive are under their control.</p>
+        <p>We keep an event&apos;s data until its organiser deletes the event in Settings, or asks us to. Deleting an event removes its guests, replies, messages and team list from our live database at once. A safety copy of the database made earlier may still hold them for some time. A guest removed from a list disappears from the app at once, but a hidden copy stays in the database until the event is deleted. Copies that people downloaded or saved in their own Drive are under their control.</p>
       </Section>
 
       <Section title="Your choices">

@@ -5,6 +5,7 @@ import { requireSettings, type Access } from "../access";
 import { assertFeature } from "../entitlements";
 import { FREE_PLAN, type Feature } from "../plans";
 import { getSite } from "./plans";
+import { sameName } from "../same-name";
 import { displayNameFor, type CurrentUser } from "../session";
 import {
   DEFAULT_LOCATIONS,
@@ -162,6 +163,21 @@ export async function updateFunction(access: Access, input: unknown) {
     if (data.slug && (e as { code?: string })?.code === "P2002") throw new ApiError(409, "ADDRESS_TAKEN", "Another event already uses this address. Choose a different one.");
     throw e;
   });
+}
+
+/** Deletes the event and everything that belongs to it. Only the monthly assistant costs stay, without the event. */
+export async function deleteFunction(access: Access, input: unknown) {
+  if (!access.perms.canManageSettings) throw errors.forbidden("Only the organiser can delete this event.");
+  const typed = (input as { confirmName?: unknown } | null)?.confirmName;
+  if (typeof typed !== "string" || !sameName(typed, access.fn.name)) throw errors.invalid("Type the event's name exactly to delete it.");
+  const { id } = access.fn;
+  await prisma.$transaction(async (tx) => {
+    // Locked first, so nobody can add a guest halfway through.
+    await tx.$queryRaw`SELECT 1 AS ok FROM "Function" WHERE id = ${id} FOR UPDATE`;
+    await tx.guest.deleteMany({ where: { functionId: id } }); // before the members who added them
+    const { count } = await tx.eventFunction.deleteMany({ where: { id } });
+    if (!count) throw errors.notFound("Function not found.");
+  }, { timeout: 30_000 });
 }
 
 export async function getProfile(access: Access) {

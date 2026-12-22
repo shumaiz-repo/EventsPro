@@ -16,6 +16,7 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **Bulk import:** download an Excel or CSV template, upload it, and review every row before anything is saved.
 - **Event report:** gents, ladies, kids and estimated plates for each sub-function. Print it or export it as CSV.
 - **Backup:** the organiser downloads everything collected for the event as one Excel file, or saves it in their own Google Drive. Works on every plan, and guests can be imported again from the file (without their replies or messages).
+- **Delete an event:** the organiser can delete an event and all its data for good, after typing its name.
 - **List lock:** finalize the list so helpers can no longer change it.
 - **Installable:** add it to a phone's home screen.
 

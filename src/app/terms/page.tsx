@@ -58,7 +58,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Ending use">
-        <p>You can stop using EventsPro at any time and ask us to delete your data. We may block an account or event that breaks these terms, or close the service. If we close it, we will try to give organisers time to save their data.</p>
+        <p>You can stop using EventsPro at any time. Organisers can delete an event in its Settings, and anyone can ask us to delete their account. We may block an account or event that breaks these terms, or close the service. If we close it, we will try to give organisers time to save their data.</p>
       </Section>
 
       <Section title="Changes and contact">

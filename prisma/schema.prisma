@@ -461,16 +461,17 @@ model GuestRequest {
 }
 
 /// One row per assistant request, used for the monthly spending limit. Holds no message text.
+/// It stays when the event is deleted, so deleting an event does not reset the limit.
 model AiUsage {
-  id           String        @id @default(cuid())
-  functionId   String
+  id           String         @id @default(cuid())
+  functionId   String?
   membershipId String
   model        String
   inputTokens  Int
   outputTokens Int
   costUsd      Float
-  createdAt    DateTime      @default(now())
-  function     EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime       @default(now())
+  function     EventFunction? @relation(fields: [functionId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
 }

@@ -10,6 +10,7 @@ import { getWhatsAppSettings } from "@/lib/services/whatsapp";
 import { localTime } from "@/lib/services/backup";
 import { driveReady } from "@/lib/services/drive";
 import { BackupSettings } from "@/components/settings/BackupSettings";
+import { DeleteEvent } from "@/components/settings/DeleteEvent";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { RsvpSettings } from "@/components/settings/RsvpSettings";
 import { WhatsAppSettings } from "@/components/settings/WhatsAppSettings";
@@ -61,8 +62,11 @@ export default async function SettingsPage({
 
   let content: React.ReactNode = null;
   if (tab === "function") {
-    const ent = await getEntitlement(prisma, functionId);
+    const [ent, guests, members] = await Promise.all([
+      getEntitlement(prisma, functionId), prisma.guest.count({ where: { functionId, deletedAt: null } }), prisma.membership.count({ where: { functionId } }),
+    ]);
     content = (
+      <div className="space-y-4">
       <FunctionSettings
         fn={{
           id: fn.id, name: fn.name, eventDate: fn.eventDate.toISOString().slice(0, 10), venueName: fn.venueName, venueCity: fn.venueCity,
@@ -73,6 +77,8 @@ export default async function SettingsPage({
         aiInPlan={ent.features.has("ASSISTANT")}
         aiReady={configuredProviders()}
       />
+      <DeleteEvent functionId={functionId} name={fn.name} guests={guests} members={members} />
+      </div>
     );
   } else if (tab === "rsvp") {
     const ent = await getEntitlement(prisma, functionId);

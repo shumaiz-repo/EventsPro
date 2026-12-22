@@ -19,7 +19,7 @@ const FEATURES = [
   { icon: BarChart3, title: "Numbers for the caterer", text: "Gents, ladies, kids and plates for each part of the event." },
 ];
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ drive?: string; deleted?: string }> }) {
   const user = await getCurrentUser();
 
   if (!user) {
@@ -65,6 +65,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
 
   const [functions, { allowed: canCreate }] = await Promise.all([listFunctionsForUser(user), canCreateFunctions(user)]);
 
+  const { drive, deleted } = await searchParams;
+
   return (
     <>
       <header className="border-b border-stone-200 bg-white">
@@ -82,7 +84,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-8">
-        {(await searchParams).drive === "expired" && (
+        {deleted && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">The event and its data were deleted.</p>}
+        {drive === "expired" && (
           <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The Google Drive backup took too long, so nothing was saved. Open the event&apos;s Settings, then Backup, and try again.</p>
         )}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
