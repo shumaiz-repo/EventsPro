@@ -165,11 +165,23 @@ Stop the dev server before `npm run build`, because both write to `.next`.
 
 ## Deploy to Vercel and Neon
 
-1. Create a PostgreSQL database on [Neon](https://neon.tech) and copy its connection string.
-2. In Google Cloud Console, create an OAuth client of type "Web application". Add the redirect address `https://your-domain.com/api/auth/callback/google`.
-3. Import the repository in [Vercel](https://vercel.com). Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_URL` and `SUPER_ADMIN_EMAIL`. Add an assistant key if you want the assistant. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`.
-4. Set the build command to `npx prisma migrate deploy && npm run build`.
-5. Add your domain in Vercel, then sign in with the Super Admin's Google account.
+1. Create a project on [Neon](https://neon.com) in the Singapore region. Copy both connection strings: the pooled one, with `-pooler` in its address, and the direct one.
+2. Import the repository in [Vercel](https://vercel.com/new). Leave the build settings alone, because `vercel.json` sets them.
+3. Add these variables for the **Production** environment only, so previews never touch real guests:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon's pooled connection string |
+   | `DATABASE_URL_UNPOOLED` | Neon's direct connection string, used to update the tables |
+   | `AUTH_SECRET`, `DATA_KEY` | Two different long random texts |
+   | `SUPER_ADMIN_EMAIL` | Your Google address |
+   | `AUTH_URL` | The address of the site, such as `https://your-name.vercel.app` |
+   | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | From the next step |
+
+4. In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application". Add the redirect address `https://your-name.vercel.app/api/auth/callback/google`. Put its ID and secret in Vercel.
+5. Redeploy, open the site and sign in with the address in `SUPER_ADMIN_EMAIL`.
+
+After that, every push to `main` updates the live site and its tables. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`. The functions run in Singapore, next to the database. For another region, change both `regions` in `vercel.json` and the Neon project.
 
 Any host that runs Next.js with PostgreSQL works. The app uses no Vercel-only packages.
 

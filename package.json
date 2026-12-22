@@ -2,6 +2,9 @@
   "name": "eventspro",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "license": "MIT",
   "description": "Plan an event's guest list together: shared list, duplicate check and headcount report.",
   "scripts": {

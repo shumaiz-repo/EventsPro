@@ -7,7 +7,7 @@ export async function readUpload(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!file || typeof file === "string") throw errors.invalid("Choose a file to upload.");
-  if (file.size > MAX_IMPORT_BYTES) throw errors.invalid("The file is larger than 5 MB.");
+  if (file.size > MAX_IMPORT_BYTES) throw errors.invalid("The file is larger than 4 MB.");
   const rows = await parseUpload(file.name, Buffer.from(await file.arrayBuffer()));
   let options: Record<string, unknown> = {};
   const raw = form?.get("options");

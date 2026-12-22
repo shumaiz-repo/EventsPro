@@ -14,7 +14,8 @@ export const TEMPLATE_HEADERS = [
   "Name", "Phone", "Category", "Location", "Invited To", "Headcount", "Gents", "Ladies", "Kids", "Notes",
 ] as const;
 export const MAX_IMPORT_ROWS = 2000;
-export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+// Vercel refuses requests above 4.5 MB.
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 
 type Field = "name" | "phone" | "category" | "location" | "invitedTo" | "headcount" | "gents" | "ladies" | "kids" | "notes";
 
@@ -114,7 +115,7 @@ function cellText(cell: ExcelJS.Cell): string {
 }
 
 export async function parseUpload(fileName: string, buf: Buffer): Promise<string[][]> {
-  if (buf.byteLength > MAX_IMPORT_BYTES) throw errors.invalid("The file is larger than 5 MB.");
+  if (buf.byteLength > MAX_IMPORT_BYTES) throw errors.invalid("The file is larger than 4 MB.");
   const name = fileName.toLowerCase();
   if (name.endsWith(".csv")) return parseCsv(buf.toString("utf8"));
   if (name.endsWith(".xlsx")) {

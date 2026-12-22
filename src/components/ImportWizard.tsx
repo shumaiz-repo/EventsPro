@@ -116,7 +116,7 @@ export function ImportWizard({ functionId }: { functionId: string }) {
         </div>
         <div>
           <h2 className="font-semibold">2. Upload your file</h2>
-          <p className="text-sm text-stone-600">.xlsx or .csv, up to 2,000 rows and 5 MB.</p>
+          <p className="text-sm text-stone-600">.xlsx or .csv, up to 2,000 rows and 4 MB.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <input
               type="file"
