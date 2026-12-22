@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { SelfAddLink } from "@prisma/client";
+import { guestBase } from "../address";
 import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import { requireManager, type Access } from "../access";
@@ -13,10 +14,7 @@ import { assertRefsInFunction, computeHeadcount } from "./guests";
 const MAX_PER_HOUR = 200;
 const MAX_WAITING = 1000;
 
-export function selfAddUrl(token: string): string {
-  const base = (process.env.AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
-  return `${base}/add-me/${token}`;
-}
+export const selfAddUrl = (token: string, slug: string | null) => `${guestBase(slug)}/add-me/${token}`;
 
 type LinkState = "OPEN" | "CLOSED" | "EXPIRED";
 
@@ -35,7 +33,7 @@ export async function listSelfAddLinks(access: Access) {
   });
   return links.map((l) => ({
     id: l.id,
-    url: selfAddUrl(l.token),
+    url: selfAddUrl(l.token, access.fn.slug),
     label: l.label,
     subFunctionIds: l.subFunctionIds,
     expiresAt: l.expiresAt?.toISOString() ?? null,
@@ -60,7 +58,7 @@ export async function createSelfAddLink(access: Access, input: unknown) {
       createdByMembershipId: access.membership.id,
     },
   });
-  return { id: link.id, url: selfAddUrl(link.token) };
+  return { id: link.id, url: selfAddUrl(link.token, access.fn.slug) };
 }
 
 export async function setSelfAddLinkClosed(access: Access, id: string, input: unknown) {

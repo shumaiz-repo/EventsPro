@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { errors } from "../http";
+import { ApiError, errors } from "../http";
 import { requireSettings, type Access } from "../access";
 import { assertFeature } from "../entitlements";
 import { FREE_PLAN, type Feature } from "../plans";
@@ -146,6 +146,7 @@ export async function updateFunction(access: Access, input: unknown) {
     [customQuestions?.length, "CUSTOM_QUESTIONS"],
   ];
   for (const [on, feature] of needs) if (on) await assertFeature(prisma, access.fn.id, feature);
+  // The unique index decides, so two events saving the same name at once cannot both get it.
   return prisma.eventFunction.update({
     where: { id: access.fn.id },
     data: {
@@ -154,6 +155,9 @@ export async function updateFunction(access: Access, input: unknown) {
       ...(rsvpDeadline !== undefined ? { rsvpDeadline: rsvpDeadline ? toDate(rsvpDeadline) : null } : {}),
       ...(customQuestions ? { customQuestions } : {}),
     },
+  }).catch((e: unknown) => {
+    if (data.slug && (e as { code?: string })?.code === "P2002") throw new ApiError(409, "ADDRESS_TAKEN", "Another event already uses this address. Choose a different one.");
+    throw e;
   });
 }
 

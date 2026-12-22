@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { countApprovedMembers, getEntitlement } from "@/lib/entitlements";
+import { rootDomain } from "@/lib/address";
 import { customQuestionsOf } from "@/lib/preferences";
+import { AddressSettings } from "@/components/settings/AddressSettings";
 import { DEFAULT_INVITE_TEXT } from "@/lib/services/invitations";
 import { getSite, loadPlans } from "@/lib/services/plans";
 import { getWhatsAppSettings } from "@/lib/services/whatsapp";
@@ -71,7 +73,10 @@ export default async function SettingsPage({
   } else if (tab === "rsvp") {
     const ent = await getEntitlement(prisma, functionId);
     const zones = Intl.supportedValuesOf("timeZone");
+    const root = rootDomain();
     content = (
+      <div className="space-y-4">
+      {root && <AddressSettings key={fn.slug ?? "none"} functionId={functionId} slug={fn.slug} eventName={fn.name} root={root} />}
       <RsvpSettings
         functionId={functionId}
         features={[...ent.features]}
@@ -83,6 +88,7 @@ export default async function SettingsPage({
           askAll: fn.askAll, askSpecial: fn.askSpecial, customQuestions: customQuestionsOf(fn.customQuestions), inviteText: fn.inviteText ?? "",
         }}
       />
+      </div>
     );
   } else if (tab === "whatsapp") {
     const [data, ent] = await Promise.all([getWhatsAppSettings(access), getEntitlement(prisma, functionId)]);

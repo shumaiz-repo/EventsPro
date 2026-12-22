@@ -7,7 +7,8 @@ import { assertFeature, getEntitlement } from "../entitlements";
 import { normalizePhone } from "../phone";
 import { open, seal } from "../secret-box";
 import { whatsAppSchema, type MessageKind } from "../validation";
-import { answerFromWhatsApp, newToken, siteUrl } from "./rsvp";
+import { siteUrl } from "../address";
+import { answerFromWhatsApp, newToken } from "./rsvp";
 
 // The official WhatsApp Business Platform (Meta Cloud API). Each event connects its own sender.
 

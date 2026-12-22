@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AI_PROVIDER_KEYS } from "./ai-options";
+import { slugProblem } from "./address";
 import { FUNCTION_TYPE_KEYS } from "./presets";
 import { FEATURE_KEYS } from "./plans";
 import { QUESTION_KEYS } from "./preferences";
@@ -80,7 +81,17 @@ export const functionCreateSchema = z.object({
   relatives: z.array(relativeSchema).max(100).optional(),
 });
 
+/** The event's own web address. Empty removes it. */
+const slugSchema = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim().toLowerCase() || null : v),
+  z.string().superRefine((s, ctx) => {
+    const message = slugProblem(s);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }).nullable().optional(),
+);
+
 export const functionUpdateSchema = z.object({
+  slug: slugSchema,
   name: reqText(2, 120, "Function name").optional(),
   eventDate: dateStr.optional(),
   venueName: reqText(1, 160, "Venue name").optional(),

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { EventFunction, Guest, Prisma, RsvpStatus } from "@prisma/client";
+import { guestBase, siteUrl } from "../address";
 import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import type { Access } from "../access";
@@ -13,8 +14,8 @@ import { canEditGuest, computeHeadcount, loadGuest } from "./guests";
 
 const MAX_MESSAGES_PER_DAY = 20;
 
-export const siteUrl = () => (process.env.AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
-export const rsvpUrl = (token: string) => `${siteUrl()}/rsvp/${token}`;
+export const rsvpUrl = (token: string, slug: string | null) => `${guestBase(slug)}/rsvp/${token}`;
+/** On the main address, because the door team is signed in there. */
 export const passUrl = (token: string) => `${siteUrl()}/check-in/${token}`;
 export const newToken = () => randomBytes(24).toString("base64url");
 

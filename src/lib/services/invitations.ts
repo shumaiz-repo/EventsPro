@@ -65,7 +65,7 @@ export async function listInvitations(access: Access, f: InviteFilters) {
     total,
     pages: Math.max(1, Math.ceil(total / INVITE_PAGE_SIZE)),
     guests: guests.map((g) => {
-      const link = rsvpUrl(g.rsvpToken!);
+      const link = rsvpUrl(g.rsvpToken!, access.fn.slug);
       const kind: MessageKind =
         g.rsvpStatus === "YES" && access.fn.passEnabled ? "PASS"
         : g.rsvpStatus === "PENDING" && !["NOT_STARTED", "FAILED"].includes(g.inviteStatus) ? "REMINDER"
@@ -111,7 +111,7 @@ export async function markShared(access: Access, input: unknown) {
     prisma.guestMessage.create({
       data: {
         functionId: g.functionId, guestId: g.id, direction: "OUT", kind, channel: "SHARED",
-        body: messageText(access.fn, g, rsvpUrl(g.rsvpToken), kind), createdByMembershipId: access.membership.id,
+        body: messageText(access.fn, g, rsvpUrl(g.rsvpToken, access.fn.slug), kind), createdByMembershipId: access.membership.id,
       },
     }),
     // A confirmed delivery from the connected sender says more than "shared", so it stays.
@@ -152,7 +152,7 @@ export async function sendFromSender(access: Access, input: unknown): Promise<{ 
       const recent = await prisma.guestMessage.count({ where: { guestId: g.id, kind, channel: "WHATSAPP", status: { not: "FAILED" }, createdAt: { gt: new Date(Date.now() - 12 * 3_600_000) } } });
       if (recent) return skip("Already sent today");
     }
-    const link = rsvpUrl(g.rsvpToken!);
+    const link = rsvpUrl(g.rsvpToken!, access.fn.slug);
     const data = { functionId: g.functionId, guestId: g.id, direction: "OUT" as const, kind, channel: "WHATSAPP", body: messageText(access.fn, g, link, kind), createdByMembershipId: access.membership.id };
     try {
       const waMessageId = await sendTemplate(conn, kind, g.phoneE164, {

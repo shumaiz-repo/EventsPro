@@ -24,6 +24,7 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **Special guests:** hotel, pickup and access requests become tasks that any team member can take care of.
 - **WhatsApp:** send from your own WhatsApp for free, or connect a business number to send to many and record replies.
 - **Entry pass:** confirmed guests get a QR code, and the team checks them in with a phone camera or by name.
+- **Event addresses:** give an event its own name, such as `xyzmarriage.example.com`, for its guest links.
 - **Plans:** the site owner sets the limits, features and prices of Free, Lite and Pro, and chooses the plan of each event.
 
 Designed invitation cards and online payment are not built yet. See the [roadmap](docs/ROADMAP.md) for these and for catering and hall booking.
@@ -140,6 +141,7 @@ One guest is one entry on the list, so a household counts once. The Super Admin 
 | `AUTH_SECRET` | Signs the login cookies. Use a different random value in each environment. |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client. Not needed when you use the dev login. |
 | `AUTH_URL` | Address of the site. Invite links are built from it. |
+| `ROOT_DOMAIN` | Optional. The domain that event names go in front of. Needs a wildcard domain at the host. |
 | `DATA_KEY` | Encrypts the WhatsApp keys in the database. When it is empty, `AUTH_SECRET` is used. If you change it, organisers must enter their WhatsApp keys again. |
 | `SUPER_ADMIN_EMAIL` | The site owner. Sets plans and can manage every event. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
@@ -183,7 +185,18 @@ Stop the dev server before `npm run build`, because both write to `.next`.
 
 After that, every push to `main` updates the live site and its tables. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`. The functions run in Singapore, next to the database. For another region, change both `regions` in `vercel.json` and the Neon project.
 
-Any host that runs Next.js with PostgreSQL works. The app uses no Vercel-only packages.
+### Your own domain, with a name for each event
+
+1. In Vercel, open Settings → Domains and add `example.com` and `*.example.com`.
+2. At your DNS provider, add the records Vercel shows. The wildcard needs a `CNAME` for `*`, and two `NS` records for `_acme-challenge` so Vercel can renew the certificate. In Cloudflare, set them to "DNS only".
+3. Set `AUTH_URL` to `https://example.com` and `ROOT_DOMAIN` to `example.com`, then redeploy.
+4. Add `https://example.com/api/auth/callback/google` to the Google OAuth client.
+
+Organisers then choose a name in Settings → Replies and guests. Only guest pages use it. Signing in stays on the main address, because Google does not accept wildcard addresses.
+
+Handing `_acme-challenge` to Vercel can stop another provider from renewing its certificate for the same domain, for example a site behind Cloudflare's proxy. In that case use a deeper name such as `*.events.example.com` with `ROOT_DOMAIN` set to `events.example.com`.
+
+Any host that runs Next.js with PostgreSQL works. Event addresses also need a host with wildcard domains. The app uses no Vercel-only packages.
 
 ## Project structure
 

@@ -148,6 +148,7 @@ model VerificationToken {
 model EventFunction {
   id                 String   @id @default(cuid())
   name               String
+  slug               String?  @unique // the event's own web address: <slug>.ROOT_DOMAIN
   type               String // preset key from src/lib/presets.ts
   eventDate          DateTime @db.Date
   venueName          String
