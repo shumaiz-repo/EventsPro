@@ -7,6 +7,9 @@ import { AddressSettings } from "@/components/settings/AddressSettings";
 import { DEFAULT_INVITE_TEXT } from "@/lib/services/invitations";
 import { getSite, loadPlans } from "@/lib/services/plans";
 import { getWhatsAppSettings } from "@/lib/services/whatsapp";
+import { localTime } from "@/lib/services/backup";
+import { driveReady } from "@/lib/services/drive";
+import { BackupSettings } from "@/components/settings/BackupSettings";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { RsvpSettings } from "@/components/settings/RsvpSettings";
 import { WhatsAppSettings } from "@/components/settings/WhatsAppSettings";
@@ -29,6 +32,7 @@ export const metadata = { title: "Settings" };
 const TABS = [
   ["function", "Function"],
   ["rsvp", "Replies and guests"],
+  ["backup", "Backup"],
   ["whatsapp", "WhatsApp"],
   ["plan", "Plan"],
   ["profile", "Card details"],
@@ -44,7 +48,7 @@ export default async function SettingsPage({
   searchParams,
 }: {
   params: Promise<{ functionId: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; drive?: string }>;
 }) {
   const { functionId } = await params;
   const access = await approvedPageAccess(functionId);
@@ -52,7 +56,7 @@ export default async function SettingsPage({
   if (!access.perms.canManageSettings) {
     return <Card className="text-center text-stone-600">Only the organiser can change settings.</Card>;
   }
-  const { tab = "function" } = await searchParams;
+  const { tab = "function", drive } = await searchParams;
   const fn = access.fn;
 
   let content: React.ReactNode = null;
@@ -89,6 +93,13 @@ export default async function SettingsPage({
         }}
       />
       </div>
+    );
+  } else if (tab === "backup") {
+    content = (
+      <BackupSettings
+        functionId={functionId} guests={await prisma.guest.count({ where: { functionId, deletedAt: null } })} driveReady={driveReady()} result={drive}
+        last={fn.driveBackupAt && { at: localTime(fn.driveBackupAt, fn.timeZone), by: fn.driveBackupBy, url: fn.driveBackupUrl }}
+      />
     );
   } else if (tab === "whatsapp") {
     const [data, ent] = await Promise.all([getWhatsAppSettings(access), getEntitlement(prisma, functionId)]);

@@ -14,11 +14,21 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). The 
 
 ## 1. Google sign-in
 
-In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with this redirect address, and publish the app under **Audience**:
+In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with these two redirect addresses, and publish the app under **Audience**:
 
 ```text
 https://events.example.com/api/auth/callback/google
+https://events.example.com/api/drive/callback
 ```
+
+### Google Drive backups
+
+Organisers can save a backup in their own Google Drive. In the same Google Cloud project, once:
+
+1. Open **APIs & services > Library**, find **Google Drive API** and press **Enable**.
+2. On the consent screen's **Data access** page, add the scope `https://www.googleapis.com/auth/drive.file`. It lets the app reach only the files it makes. Google lists it as non-sensitive, so its app verification is not mandatory.
+
+The app never stores access to anyone's Drive. Without this step the Excel download still works.
 
 ## 2. Sign in to AWS
 

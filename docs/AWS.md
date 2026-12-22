@@ -41,11 +41,14 @@ Leave all other records alone, especially MX and TXT, because email uses them.
 
 ## 4. Google sign-in
 
-In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with this redirect address, and publish the app under **Audience**:
+In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with these two redirect addresses, and publish the app under **Audience**:
 
 ```text
 https://events.example.com/api/auth/callback/google
+https://events.example.com/api/drive/callback
 ```
+
+For backups to Google Drive, also follow [these two steps](AMPLIFY.md#google-drive-backups).
 
 ## 5. Install
 

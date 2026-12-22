@@ -18,7 +18,7 @@ const FEATURES = [
   { icon: BarChart3, title: "Numbers for the caterer", text: "Gents, ladies, kids and plates for each part of the event." },
 ];
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
   const user = await getCurrentUser();
 
   if (!user) {
@@ -80,6 +80,9 @@ export default async function Home() {
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-8">
+        {(await searchParams).drive === "expired" && (
+          <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The Google Drive backup took too long, so nothing was saved. Open the event&apos;s Settings, then Backup, and try again.</p>
+        )}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight">Your functions</h1>
           <div className="flex gap-2">

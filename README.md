@@ -15,6 +15,7 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **One review screen:** all of these end in the same list, where you fix details, join a family and see who is already invited before saving.
 - **Bulk import:** download an Excel or CSV template, upload it, and review every row before anything is saved.
 - **Event report:** gents, ladies, kids and estimated plates for each sub-function. Print it or export it as CSV.
+- **Backup:** the organiser downloads everything collected for the event as one Excel file, or saves it in their own Google Drive. Works on every plan, and guests can be imported again from the file (without their replies or messages).
 - **List lock:** finalize the list so helpers can no longer change it.
 - **Installable:** add it to a phone's home screen.
 
@@ -139,7 +140,7 @@ One guest is one entry on the list, so a household counts once. The Super Admin 
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. Docker Compose sets it for local runs. |
 | `AUTH_SECRET` | Signs the login cookies. Use a different random value in each environment. |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client. Not needed when you use the dev login. |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client, also used for Google Drive backups. Not needed when you use the dev login. |
 | `AUTH_URL` | Address of the site. Invite links are built from it. |
 | `ROOT_DOMAIN` | Optional. The domain that event names go in front of. Needs a wildcard domain at the host. |
 | `DATA_KEY` | Encrypts the WhatsApp keys in the database. When it is empty, `AUTH_SECRET` is used. If you change it, organisers must enter their WhatsApp keys again. |
@@ -189,7 +190,7 @@ There are three ways:
    | `AUTH_URL` | The address of the site, such as `https://your-name.vercel.app` |
    | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | From the next step |
 
-4. In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application". Add the redirect address `https://your-name.vercel.app/api/auth/callback/google`. Put its ID and secret in Vercel.
+4. In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application". Add the redirect address `https://your-name.vercel.app/api/auth/callback/google`. Put its ID and secret in Vercel. For Google Drive backups, also add `https://your-name.vercel.app/api/drive/callback` and see [Google Drive backups](docs/AMPLIFY.md#google-drive-backups).
 5. Redeploy, open the site and sign in with the address in `SUPER_ADMIN_EMAIL`.
 
 After that, every push to `main` updates the live site and its tables. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`. The functions run in Singapore, next to the database. For another region, change both `regions` in `vercel.json` and the Neon project.
@@ -199,7 +200,7 @@ After that, every push to `main` updates the live site and its tables. Leave out
 1. In Vercel, open Settings → Domains and add `example.com` and `*.example.com`.
 2. At your DNS provider, add the records Vercel shows. The wildcard needs a `CNAME` for `*`, and two `NS` records for `_acme-challenge` so Vercel can renew the certificate. In Cloudflare, set them to "DNS only".
 3. Set `AUTH_URL` to `https://example.com` and `ROOT_DOMAIN` to `example.com`, then redeploy.
-4. Add `https://example.com/api/auth/callback/google` to the Google OAuth client.
+4. Add `https://example.com/api/auth/callback/google` and `https://example.com/api/drive/callback` to the Google OAuth client.
 
 Organisers then choose a name in Settings → Replies and guests. Only guest pages use it. Signing in stays on the main address, because Google does not accept wildcard addresses.
 
