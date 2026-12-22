@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Lock, Unlock } from "lucide-react";
+import { AI_PROVIDERS, AI_PROVIDER_KEYS, type AiProviderKey } from "@/lib/ai-options";
 import { api, useAction } from "../api";
 import { SaveError, useToast } from "../Feedback";
 import { ProfileFields, profilePayload, type ProfileKind, type ProfileState } from "../ProfileFields";
-import { Button, Card, Field, inputCls } from "../ui";
+import { Button, Card, Chip, Field, inputCls } from "../ui";
 
 interface Fn {
   id: string;
@@ -23,16 +24,18 @@ interface Fn {
   foodBufferPct: number;
   isListFinalized: boolean;
   aiEnabled: boolean;
+  aiProvider: AiProviderKey;
   typeLabel: string;
 }
 
 export function FunctionSettings({
   fn,
   entitlement,
-  aiConfigured,
+  aiReady,
 }: {
   fn: Fn;
-  aiConfigured: boolean;
+  /** AI services that have an API key on the server. */
+  aiReady: AiProviderKey[];
   entitlement: { maxApprovedMembers: number; maxSubFunctions: number; canExportCsv: boolean; canSendInvites: boolean; canBuildCards: boolean; approvedCount: number };
 }) {
   const router = useRouter();
@@ -107,13 +110,30 @@ export function FunctionSettings({
           <div className="max-w-xl">
             <h2 className="font-semibold">Assistant: {fn.aiEnabled ? "On" : "Off"}</h2>
             <p className="text-sm text-stone-600">
-              Adds guests from a typed message, a pasted list or a screenshot. Names and numbers sent to it go to an AI service (Anthropic), and each message costs a little.
+              Adds guests from a typed message, a pasted list or a screenshot. Names and numbers sent to it go to the AI service you choose here, and most messages cost a little.
             </p>
-            {!aiConfigured && <p className="mt-1 text-sm text-amber-800">It also needs an API key on the server before it works. The README explains how.</p>}
           </div>
           <Button variant={fn.aiEnabled ? "secondary" : "primary"} disabled={pending} onClick={() => void save({ aiEnabled: !fn.aiEnabled }, fn.aiEnabled ? "Assistant turned off" : "Assistant turned on")}>
             {fn.aiEnabled ? "Turn off" : "Turn on"}
           </Button>
+        </div>
+        <div className="mt-4 space-y-2">
+          <h3 className="text-sm font-medium text-stone-700">AI service</h3>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="AI service">
+            {AI_PROVIDER_KEYS.map((k) => (
+              <Chip key={k} selected={fn.aiProvider === k} onClick={() => { if (!pending && fn.aiProvider !== k) void save({ aiProvider: k }, `Now using ${AI_PROVIDERS[k].label}`); }}>
+                {AI_PROVIDERS[k].label}{!aiReady.includes(k) && " (no key)"}
+              </Chip>
+            ))}
+          </div>
+          {!aiReady.includes(fn.aiProvider) && (
+            <p className="text-sm text-amber-800">
+              {AI_PROVIDERS[fn.aiProvider].label} needs an API key before it works. Add <code className="break-all">{AI_PROVIDERS[fn.aiProvider].keyName}</code> to the server&apos;s <code>.env</code> file. The README explains how.
+            </p>
+          )}
+          {fn.aiProvider === "GEMINI" && (
+            <p className="text-sm text-stone-600">With a free Gemini key, Google may use what you send to improve its products. With a paid key it does not.</p>
+          )}
         </div>
       </Card>
 

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { countApprovedMembers, getEntitlement } from "@/lib/entitlements";
 import { approvedPageAccess } from "@/lib/page-access";
 import { getFunctionType } from "@/lib/presets";
+import { configuredProviders } from "@/lib/services/ai-providers";
 import { getProfile, profileCompletion } from "@/lib/services/functions";
 import { listInviteLinks, listMembers } from "@/lib/services/members";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
@@ -50,11 +51,11 @@ export default async function SettingsPage({
         fn={{
           id: fn.id, name: fn.name, eventDate: fn.eventDate.toISOString().slice(0, 10), venueName: fn.venueName, venueCity: fn.venueCity,
           hostName: fn.hostName, hostPhone: fn.hostPhone ?? "", notes: fn.notes ?? "", defaultCountryCode: fn.defaultCountryCode,
-          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized, aiEnabled: fn.aiEnabled,
+          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized, aiEnabled: fn.aiEnabled, aiProvider: fn.aiProvider,
           typeLabel: getFunctionType(fn.type)?.label ?? fn.type,
         }}
         entitlement={{ ...ent, approvedCount: approved }}
-        aiConfigured={!!process.env.ANTHROPIC_API_KEY?.trim()}
+        aiReady={configuredProviders()}
       />
     );
   } else if (tab === "profile") {

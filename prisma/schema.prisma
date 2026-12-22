@@ -29,6 +29,12 @@ enum PlanStatus {
   EXCLUDED
 }
 
+enum AiProvider {
+  CLAUDE
+  GEMINI
+  CHATGPT
+}
+
 enum RequestStatus {
   PENDING
   APPROVED
@@ -122,6 +128,7 @@ model EventFunction {
   foodBufferPct      Int      @default(10)
   isListFinalized    Boolean  @default(false)
   aiEnabled          Boolean  @default(false) // names and numbers typed to the assistant leave the app
+  aiProvider         AiProvider @default(CLAUDE)
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

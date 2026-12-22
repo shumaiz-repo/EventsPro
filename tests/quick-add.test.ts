@@ -14,17 +14,6 @@ import { getSelfAddForm, listWaiting } from "@/lib/services/requests";
 import { requireAccess } from "@/lib/access";
 import { ADMIN_EMAIL, WEDDING, call, makeUser, resetDb, signInAs } from "./helpers";
 
-// The AI service is replaced, so tests send nothing and cost nothing.
-const ai = vi.hoisted(() => ({ create: vi.fn() }));
-vi.mock("@anthropic-ai/sdk", async (original) => {
-  const real = (await original()) as { default: object };
-  class Fake {
-    beta = { messages: { create: ai.create } };
-  }
-  Object.setPrototypeOf(Fake, real.default); // keeps the error classes
-  return { ...real, default: Fake };
-});
-
 type User = Awaited<ReturnType<typeof makeUser>>;
 let admin: User;
 let fnId: string;
@@ -192,69 +181,135 @@ describe("add yourself", () => {
 });
 
 describe("assistant", () => {
+  // The companies' own libraries run, but the network is replaced: tests send nothing and cost nothing.
+  const net = vi.fn();
+  const SERVICES = [
+    ["CLAUDE", "ANTHROPIC_API_KEY", "api.anthropic.com", "authorization"],
+    ["GEMINI", "GEMINI_API_KEY", "generativelanguage.googleapis.com", "x-goog-api-key"],
+    ["CHATGPT", "OPENAI_API_KEY", "api.openai.com", "authorization"],
+  ] as const;
+  type Service = (typeof SERVICES)[number][0];
+  type Outcome = "ok" | "too_long" | "refused";
+
   const ask = (body: object = {}) => call(assistantRoute.POST, { method: "POST", url: q("/x"), body: { message: "Add Rasheed", draft: [], ...body } });
   const change = { action: "add", row: 0, name: "Rasheed", phone: "9000000001", addWithoutPhone: false, headcount: 5, gents: -1, ladies: -1, kids: -1, category: "friends", location: "Atlantis", invitedTo: ["nikah", "Made up"], notes: "" };
-  const answer = (changes: object[], extra: object = {}) =>
-    ai.create.mockResolvedValue({
-      stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 100 },
-      content: [{ type: "text", text: JSON.stringify({ reply: "Added.", changes }) }], ...extra,
-    });
-  const turnOn = () => prisma.eventFunction.update({ where: { id: fnId }, data: { aiEnabled: true } });
+  const use = (aiProvider: Service) => prisma.eventFunction.update({ where: { id: fnId }, data: { aiEnabled: true, aiProvider } });
+  const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  /** The same answer in each company's own format: 1,000 tokens in and 100 out. */
+  function answer(service: Service, text: string, outcome: Outcome = "ok") {
+    const pick = <T,>(ok: T, too_long: T, refused: T) => ({ ok, too_long, refused })[outcome];
+    const body = {
+      CLAUDE: { type: "message", role: "assistant", stop_reason: pick("end_turn", "max_tokens", "refusal"), usage: { input_tokens: 1000, output_tokens: 100 }, content: [{ type: "text", text }] },
+      GEMINI: { candidates: [{ finishReason: pick("STOP", "MAX_TOKENS", "SAFETY"), content: { role: "model", parts: [{ text: "thinking", thought: true }, { text }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 60, thoughtsTokenCount: 40 } },
+      CHATGPT: {
+        object: "response", status: pick("completed", "incomplete", "completed"), incomplete_details: pick(null, { reason: "max_output_tokens" }, null),
+        output: [{ type: "message", role: "assistant", content: [outcome === "refused" ? { type: "refusal", refusal: "No" } : { type: "output_text", text, annotations: [] }] }],
+        usage: { input_tokens: 1000, output_tokens: 100, total_tokens: 1100 },
+      },
+    }[service];
+    net.mockImplementation(async () => json(body));
+  }
+  const good = JSON.stringify({ reply: "Added.", changes: [change, { ...change, action: "remove", row: 7 }] });
+
+  /** What was sent, whichever way the library called fetch. */
+  async function sent() {
+    const [input, init] = net.mock.calls[0];
+    const req = new Request(input, init);
+    return { host: new URL(req.url).host, url: req.url, headers: req.headers, body: await req.text() };
+  }
 
   beforeEach(() => {
-    ai.create.mockReset();
-    vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
-    vi.stubEnv("AI_MODEL", "");
+    net.mockReset();
+    vi.stubGlobal("fetch", net);
+    for (const [service, key] of SERVICES) vi.stubEnv(key, `test-${service}`);
+    for (const k of ["CLAUDE_MODEL", "GEMINI_MODEL", "OPENAI_MODEL"]) vi.stubEnv(k, "");
     vi.stubEnv("AI_MONTHLY_BUDGET_USD", "5");
   });
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("is off until the Super Admin turns it on", async () => {
-    expect((await ask()).json.code).toBe("AI_OFF");
-    const helper = await addMember("helper@test.local", { role: "FUNCTION_MANAGER" });
-    const toggle = () => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id: fnId }, body: { aiEnabled: true } });
-    signInAs(helper);
-    expect((await toggle()).status).toBe(403);
-    signInAs(admin);
-    expect((await toggle()).status).toBe(200);
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
-    expect((await ask()).json.code).toBe("AI_NOT_CONFIGURED");
-    expect(ai.create).not.toHaveBeenCalled();
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
-  it("suggests changes, uses only names from this event, and saves no guests", async () => {
-    await turnOn();
+  it("is off, and only the Super Admin can turn it on or switch the service", async () => {
+    expect((await ask()).json.code).toBe("AI_OFF");
+    const set = (body: object) => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id: fnId }, body });
+    signInAs(await addMember("helper@test.local", { role: "FUNCTION_MANAGER" }));
+    expect((await set({ aiEnabled: true })).status).toBe(403);
+    expect((await set({ aiProvider: "GEMINI" })).status).toBe(403);
+    signInAs(admin);
+    expect((await set({ aiEnabled: true, aiProvider: "GEMINI" })).status).toBe(200);
+    expect((await set({ aiProvider: "OTHER" })).status).toBe(422);
+    expect((await prisma.eventFunction.findUniqueOrThrow({ where: { id: fnId } })).aiProvider).toBe("GEMINI");
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it.each(SERVICES)("%s suggests changes and saves no guests", async (service, _key, host, header) => {
+    await use(service);
     await commit([row("Private Person", "9000000099")]);
-    answer([change, { ...change, action: "remove", row: 7 }]);
-    const r = await ask();
+    answer(service, good);
+    const r = await ask({ history: [{ role: "user", text: "Hello" }, { role: "assistant", text: "Hi" }], images: [{ mediaType: "image/jpeg", data: "QUJD" }] });
+    expect(r.status).toBe(200);
     expect(r.json.changes).toHaveLength(1);
     expect(r.json.changes[0]).toMatchObject({ name: "Rasheed", headcount: "5", gents: "", category: "Friends", location: "", subIds: [nikahId] });
     expect(await prisma.guest.count()).toBe(1);
-    expect(JSON.stringify(ai.create.mock.calls[0])).not.toMatch(/Private Person|9000000099/);
-    expect((await prisma.aiUsage.findFirstOrThrow()).costUsd).toBeCloseTo(0.006);
+
+    expect(net).toHaveBeenCalledTimes(1);
+    const s = await sent();
+    expect(s.host).toBe(host);
+    expect(s.headers.get(header)).toContain(`test-${service}`);
+    expect(s.url).not.toContain("test-");
+    for (const part of ["QUJD", "Add Rasheed", "Hello", "addWithoutPhone", "Mailanchi"]) expect(s.body).toContain(part);
+    expect(s.body).not.toMatch(/Private Person|9000000099/);
+    if (service === "CHATGPT") expect(JSON.parse(s.body).store).toBe(false);
+
+    const usage = await prisma.aiUsage.findFirstOrThrow();
+    expect(usage).toMatchObject({ inputTokens: 1000, outputTokens: 100 });
+    expect(usage.costUsd).toBeCloseTo({ CLAUDE: 0.006, GEMINI: 0.00225, CHATGPT: 0.003 }[service], 6);
   });
 
-  it("stops at the monthly limit", async () => {
-    await turnOn();
+  it.each(SERVICES)("%s is never replaced by another service when its key is missing", async (service, key) => {
+    await use(service);
+    vi.stubEnv(key, "");
+    expect((await ask()).json.code).toBe("AI_NOT_CONFIGURED");
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it.each(SERVICES)("%s problems are explained", async (service) => {
+    await use(service);
+    for (const [text, outcome] of [["", "refused"], ["{", "too_long"], ["{oops", "ok"]] as const) {
+      answer(service, text, outcome);
+      expect((await ask()).status).toBe(502);
+    }
+    expect(await prisma.aiUsage.count()).toBe(3);
+
+    const badKey = { CLAUDE: 401, GEMINI: 400, CHATGPT: 401 }[service];
+    net.mockImplementation(async () => json({ error: { code: badKey, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }, badKey));
+    expect((await ask()).json).toMatchObject({ code: "AI_NOT_CONFIGURED" });
+    net.mockImplementation(async () => json({ error: { code: 429, message: "slow down" } }, 429));
+    expect((await ask()).json.message).toMatch(/busy/);
+    net.mockRejectedValue(new TypeError("fetch failed"));
+    expect((await ask()).status).toBeGreaterThanOrEqual(500);
+  });
+
+  it("explains when the account has no credit", async () => {
+    await use("CHATGPT");
+    net.mockImplementation(async () => json({ error: { code: "insufficient_quota", message: "You exceeded your current quota" } }, 429));
+    expect((await ask()).json.code).toBe("AI_NO_CREDIT");
+  });
+
+  it("stops at the monthly limit, counted across services", async () => {
+    await use("GEMINI");
     const membership = await prisma.membership.findFirstOrThrow({ where: { functionId: fnId } });
     await prisma.aiUsage.create({ data: { functionId: fnId, membershipId: membership.id, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 5 } });
     expect((await ask()).json.code).toBe("AI_BUDGET");
-    expect(ai.create).not.toHaveBeenCalled();
-  });
-
-  it("explains unusable answers instead of failing", async () => {
-    await turnOn();
-    for (const extra of [{ stop_reason: "refusal", content: [] }, { stop_reason: "max_tokens" }, { stop_reason: "schema_enforcement_failed" }, { content: [{ type: "text", text: "{oops" }] }]) {
-      answer([], extra);
-      expect((await ask()).status).toBe(502);
-    }
-    expect(await prisma.aiUsage.count()).toBe(4);
+    expect(net).not.toHaveBeenCalled();
   });
 
   it("refuses strangers", async () => {
-    await turnOn();
+    await use("CLAUDE");
     signInAs(await makeUser("stranger@test.local"));
     expect((await ask()).status).toBeGreaterThanOrEqual(403);
-    expect(ai.create).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
   });
 });

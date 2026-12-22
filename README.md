@@ -72,11 +72,24 @@ The browser only allows the "Phone contacts" button on Android, in Chrome or Sam
 
 ### Turning on the assistant
 
-1. Create an API key in the [Claude Console](https://platform.claude.com). API use is paid.
-2. Put it in `.env` as `ANTHROPIC_API_KEY`, then run `docker compose up -d --force-recreate app`.
-3. In the event's Settings, turn the assistant on. It is off for every event until you do.
+The assistant works with Claude, Gemini or ChatGPT. You need a key for at least one of them.
 
-The default model, Claude Opus 5.6, needs 30-day data retention at Anthropic. If a safety filter stops a request by mistake, the API may answer it with another Claude model.
+| Service | Where to get a key | Line in `.env` | Default model |
+|---|---|---|---|
+| Claude | [Claude Console](https://platform.claude.com) | `ANTHROPIC_API_KEY` | `claude-opus-5-6` |
+| Gemini | [Google AI Studio](https://aistudio.google.com) | `GEMINI_API_KEY` | `gemini-3.8-flash` |
+| ChatGPT | [OpenAI Platform](https://platform.openai.com) | `OPENAI_API_KEY` | `gpt-6.2-sol` |
+
+1. Put the key in `.env`, then run `docker compose up -d --force-recreate app`.
+2. In the event's Settings, choose the AI service and turn the assistant on. It is off for every event until you do.
+
+You can switch services in Settings at any time. Each event uses only the one chosen there.
+
+What each company does with the data:
+
+- **Claude:** the default model needs 30-day data retention at Anthropic. If a safety filter stops a request by mistake, another Claude model may answer it.
+- **Gemini:** with a free key, Google may use what is sent to improve its products. With a paid key it does not.
+- **ChatGPT:** OpenAI does not train on API data by default, and keeps it for up to 30 days to check for abuse. A ChatGPT subscription does not include API use.
 
 ## Environment variables
 
@@ -87,8 +100,8 @@ The default model, Claude Opus 5.6, needs 30-day data retention at Anthropic. If
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client. Not needed when you use the dev login. |
 | `AUTH_URL` | Address of the site. Invite links are built from it. |
 | `SUPER_ADMIN_EMAIL` | The account that can create events and change settings. |
-| `ANTHROPIC_API_KEY` | Optional. Key for the assistant. |
-| `AI_MODEL` | Optional. Claude model for the assistant. The default is `claude-opus-5-6`. |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
+| `CLAUDE_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL` | Optional. Use a different model from the default. |
 | `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the assistant across the site. The default is 5. |
 | `SEED_DEMO` | `true` lets `db:seed` create "Demo Wedding" with 10 made-up households. |
 | `AUTH_DEV_LOGIN` | `true` allows signing in with only an email. It is ignored in production builds. |
@@ -112,7 +125,7 @@ Stop the dev server before `npm run build`, because both write to `.next`.
 
 1. Create a PostgreSQL database on [Neon](https://neon.tech) and copy its connection string.
 2. In Google Cloud Console, create an OAuth client of type "Web application". Add the redirect address `https://your-domain.com/api/auth/callback/google`.
-3. Import the repository in [Vercel](https://vercel.com). Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_URL` and `SUPER_ADMIN_EMAIL`. Add `ANTHROPIC_API_KEY` if you want the assistant. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`.
+3. Import the repository in [Vercel](https://vercel.com). Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_URL` and `SUPER_ADMIN_EMAIL`. Add an assistant key if you want the assistant. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`.
 4. Set the build command to `npx prisma migrate deploy && npm run build`.
 5. Add your domain in Vercel, then sign in with the Super Admin's Google account.
 
@@ -135,7 +148,7 @@ Guest lists hold people's names and phone numbers. Don't commit `.env`, exported
 
 - **Contacts:** the app never receives a whole address book. A contacts file is read in the browser, and only the people you tick are sent.
 - **Add-yourself links:** the public form shows the event's name, host, date, city and list of places. It never shows guests or says whether a number is already invited.
-- **Assistant:** messages, pictures and the unsaved draft list go to Anthropic. Saved guests are not sent. EventsPro stores the cost of each request, not its text.
+- **Assistant:** messages, pictures and the unsaved draft list go to the AI service chosen for the event. Saved guests are not sent. EventsPro stores the cost of each request, not its text.
 
 ## License
 

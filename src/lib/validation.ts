@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_PROVIDER_KEYS } from "./ai-options";
 import { FUNCTION_TYPE_KEYS } from "./presets";
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
@@ -80,6 +81,7 @@ export const functionUpdateSchema = z.object({
   foodBufferPct: z.coerce.number().int().min(0).max(100).optional(),
   isListFinalized: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
+  aiProvider: z.enum(AI_PROVIDER_KEYS).optional(),
 });
 
 export const profileUpdateSchema = profileSchema.extend({

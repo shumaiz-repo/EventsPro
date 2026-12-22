@@ -1,22 +1,14 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { prisma } from "../db";
 import { ApiError } from "../http";
 import { assertContributorCanWrite, type Access } from "../access";
+import { AI_PROVIDERS } from "../ai-options";
 import { categoryKey } from "../presets";
+import { AiFailure, askAi, costUsd, hasKey, modelFor, type AiResult } from "./ai-providers";
 
 // The assistant turns a message, a pasted list or a screenshot into changes to a draft list.
 // It has no access to saved guests and saves nothing: people check the draft and press Add.
 
-/** US dollars per million tokens. An unknown model is counted at the highest price here. */
-const PRICES: Record<string, { input: number; output: number }> = {
-  "claude-opus-5-6": { input: 4, output: 20 },
-  "claude-sonnet-5-6": { input: 2, output: 10 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
-};
-const HIGHEST = PRICES["claude-opus-5-6"];
-
-const modelId = () => process.env.AI_MODEL?.trim() || "claude-opus-5-6";
 const monthlyBudget = () => {
   const n = Number(process.env.AI_MONTHLY_BUDGET_USD || 5);
   return Number.isFinite(n) && n >= 0 ? n : 5;
@@ -25,8 +17,9 @@ const monthlyBudget = () => {
 export type AssistantState = "READY" | "OFF" | "NOT_CONFIGURED";
 
 export function assistantState(access: Access): AssistantState {
-  if (!process.env.ANTHROPIC_API_KEY?.trim()) return "NOT_CONFIGURED";
-  return access.fn.aiEnabled ? "READY" : "OFF";
+  if (!access.fn.aiEnabled) return "OFF";
+  // Only the chosen service is used. Guest details never go to another company as a fallback.
+  return hasKey(access.fn.aiProvider) ? "READY" : "NOT_CONFIGURED";
 }
 
 const MAX_IMAGE_CHARS = 1_400_000; // about 1 MB each
@@ -137,7 +130,7 @@ const busy = (message: string) => new ApiError(502, "AI_FAILED", message);
 export async function askAssistant(access: Access, input: unknown) {
   assertContributorCanWrite(access);
   const state = assistantState(access);
-  if (state === "NOT_CONFIGURED") throw new ApiError(409, "AI_NOT_CONFIGURED", "The assistant is not set up on this site yet.");
+  if (state === "NOT_CONFIGURED") throw new ApiError(409, "AI_NOT_CONFIGURED", `${AI_PROVIDERS[access.fn.aiProvider].label} is not set up on this site yet.`);
   if (state === "OFF") throw new ApiError(403, "AI_OFF", "The assistant is turned off for this event.");
   const data = assistantSchema.parse(input);
   if (!data.message && !data.images.length) throw new ApiError(422, "INVALID", "Type a message or add a picture.");
@@ -155,14 +148,13 @@ export async function askAssistant(access: Access, input: unknown) {
 
   const draft = data.draft.map((d, i) => ({ row: i + 1, ...d }));
   const firstUser = data.history.findIndex((h) => h.role === "user");
-  const model = modelId();
-  const client = new Anthropic({ timeout: 55_000, maxRetries: 1 });
+  const provider = access.fn.aiProvider;
+  const { label } = AI_PROVIDERS[provider];
+  const model = modelFor(provider);
 
-  let response: Anthropic.Beta.Messages.BetaMessage;
+  let result: AiResult;
   try {
-    response = await client.beta.messages.create({
-      model,
-      max_tokens: 16_000,
+    result = await askAi(provider, model, {
       system: systemPrompt({
         main: main?.name ?? "",
         subs: subFunctions.map((s) => s.name),
@@ -171,61 +163,40 @@ export async function askAssistant(access: Access, input: unknown) {
         kidsAgeLimit: access.fn.kidsAgeLimit,
         countryCode: access.fn.defaultCountryCode,
       }),
-      output_config: { effort: "low", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
-      // If a safety filter stops the request by mistake, another model answers it. Haiku has no such fallback.
-      ...(model.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
-      messages: [
-        ...(firstUser === -1 ? [] : data.history.slice(firstUser)).filter((h) => h.text.trim()).map((h) => ({ role: h.role, content: h.text })),
-        {
-          role: "user" as const,
-          content: [
-            ...data.images.map((img) => ({
-              type: "image" as const,
-              source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
-            })),
-            { type: "text" as const, text: `<draft>\n${JSON.stringify(draft)}\n</draft>\n\n<message>\n${data.message || "Add the people in the picture."}\n</message>` },
-          ],
-        },
-      ],
+      history: (firstUser === -1 ? [] : data.history.slice(firstUser)).filter((h) => h.text.trim()),
+      images: data.images,
+      text: `<draft>\n${JSON.stringify(draft)}\n</draft>\n\n<message>\n${data.message || "Add the people in the picture."}\n</message>`,
+      schema: OUTPUT_SCHEMA,
     });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      console.error("Assistant: the API key was refused.");
-      throw new ApiError(409, "AI_NOT_CONFIGURED", "The assistant's API key was not accepted. Ask the organiser to check it.");
-    }
-    if (e instanceof Anthropic.RateLimitError) throw busy("The assistant is busy. Try again in a minute.");
-    if (e instanceof Anthropic.BadRequestError) {
-      console.error("Assistant: request refused.", e.status, e.message);
-      throw busy("The assistant could not handle that message. Try a shorter one, or use Paste a list.");
-    }
-    if (e instanceof Anthropic.APIError) {
-      console.error("Assistant: request failed.", e.status);
-      throw busy("The assistant did not answer. Try again.");
-    }
-    throw e;
+    if (!(e instanceof AiFailure)) throw e;
+    // The status only: messages from the service can repeat what was sent.
+    console.error(`Assistant: ${provider} ${model} failed (${e.reason}, ${e.status ?? "no status"}).`);
+    if (e.reason === "key") throw new ApiError(409, "AI_NOT_CONFIGURED", `${label} did not accept the API key. Ask the organiser to check it.`);
+    if (e.reason === "credit") throw new ApiError(409, "AI_NO_CREDIT", `The ${label} account has no credit left. Ask the organiser to add some.`);
+    if (e.reason === "busy") throw busy(`${label} is busy or has reached its limit. Try again in a minute.`);
+    if (e.reason === "rejected") throw busy(`${label} could not handle that message. Try a shorter one, or use Paste a list.`);
+    throw busy("The assistant did not answer. Try again.");
   }
 
-  const price = PRICES[model] ?? HIGHEST;
-  const { input_tokens, output_tokens } = response.usage;
   await prisma.aiUsage.create({
     data: {
       functionId,
       membershipId: access.membership.id,
       model,
-      inputTokens: input_tokens,
-      outputTokens: output_tokens,
-      costUsd: (input_tokens * price.input + output_tokens * price.output) / 1_000_000,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      costUsd: costUsd(model, result),
     },
   });
 
-  if (response.stop_reason === "max_tokens") throw busy("That list is too long for one message. Send it in smaller parts, or use Paste a list.");
-  if (response.stop_reason === "refusal") throw busy("The assistant could not help with that message. Try wording it differently.");
-  if (response.stop_reason !== "end_turn") throw busy("The assistant's answer was not usable. Try again.");
+  if (result.outcome === "too_long") throw busy("That list is too long for one message. Send it in smaller parts, or use Paste a list.");
+  if (result.outcome === "refused") throw busy("The assistant could not help with that message. Try wording it differently.");
+  if (result.outcome === "unusable") throw busy("The assistant's answer was not usable. Try again.");
 
-  const text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   let parsed: z.infer<typeof replySchema>;
   try {
-    parsed = replySchema.parse(JSON.parse(text));
+    parsed = replySchema.parse(JSON.parse(result.text));
   } catch {
     throw busy("The assistant's answer was not usable. Try again.");
   }

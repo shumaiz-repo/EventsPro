@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Send, X } from "lucide-react";
+import { AI_PROVIDERS, type AiProviderKey } from "@/lib/ai-options";
 import type { AssistantReply } from "@/lib/services/assistant";
 import { api, ApiFailure } from "./api";
 import { useToast } from "./Feedback";
@@ -47,7 +48,7 @@ function applyChanges(lists: EventLists, rows: ReviewRow[], sentKeys: string[], 
   return next;
 }
 
-export function AssistantChat({ lists }: { lists: EventLists }) {
+export function AssistantChat({ lists, provider }: { lists: EventLists; provider: AiProviderKey }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [text, setText] = useState("");
@@ -140,7 +141,7 @@ export function AssistantChat({ lists }: { lists: EventLists }) {
           <textarea aria-label="Message" className={cn(inputCls, "max-h-48 min-h-11")} rows={2} maxLength={20000} placeholder="Type or paste names" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
           <Button type="submit" aria-label="Send" disabled={busy || (!text.trim() && !pictures.length)}><Send className="size-5" /></Button>
         </form>
-        <p className="text-xs text-stone-500">What you send here, and the list below, goes to an AI service (Anthropic) to be read. Saved guests are not sent.</p>
+        <p className="text-xs text-stone-500">What you send here, and the list below, goes to {AI_PROVIDERS[provider].label} ({AI_PROVIDERS[provider].company}) to be read. Saved guests are not sent.</p>
       </Card>
 
       {rows.length > 0 && (
