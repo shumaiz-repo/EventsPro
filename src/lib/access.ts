@@ -13,6 +13,7 @@ export interface Perms {
   canEditAnyGuest: boolean;
   canSeeReport: boolean;
   canManageSettings: boolean;
+  canCheckIn: boolean;
 }
 
 export interface Access {
@@ -25,7 +26,8 @@ export interface Access {
 /** Role checks only. Entitlement limits live in entitlements.ts. */
 export function permsFor(m: Membership): Perms {
   const isSuperAdmin = m.role === "SUPER_ADMIN";
-  const isManager = isSuperAdmin || m.role === "FUNCTION_MANAGER";
+  const isOwner = isSuperAdmin || m.role === "OWNER"; // the organiser who created the event
+  const isManager = isOwner || m.role === "FUNCTION_MANAGER";
   return {
     isSuperAdmin,
     isManager,
@@ -35,7 +37,8 @@ export function permsFor(m: Membership): Perms {
     canVerify: isManager || m.canVerifyGuests,
     canEditAnyGuest: isManager,
     canSeeReport: isManager,
-    canManageSettings: isSuperAdmin,
+    canManageSettings: isOwner,
+    canCheckIn: isManager || m.canCheckIn,
   };
 }
 
@@ -91,7 +94,7 @@ export async function requireAccess(
 
 export function requireSettings(access: Access): void {
   if (!access.perms.canManageSettings) {
-    throw errors.forbidden("Only the Super Admin can change settings.");
+    throw errors.forbidden("Only the organiser can change settings.");
   }
 }
 

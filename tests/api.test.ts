@@ -73,8 +73,7 @@ describe("function setup", () => {
     expect(subs.filter((s) => s.isMain)).toHaveLength(1);
     expect(cats).toHaveLength(7);
     expect(await prisma.location.count({ where: { functionId: fnId } })).toBe(10);
-    const ent = await prisma.functionEntitlement.findUniqueOrThrow({ where: { functionId: fnId } });
-    expect(ent).toMatchObject({ canSendInvites: false, canBuildCards: false, canExportCsv: true });
+    expect((await prisma.eventFunction.findUniqueOrThrow({ where: { id: fnId } })).planKey).toBe("PRO");
   });
 
   it("gives other types a single Main Event and generic categories", async () => {

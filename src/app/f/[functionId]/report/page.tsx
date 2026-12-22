@@ -50,7 +50,7 @@ export default async function ReportPage({
       <PageTitle
         action={
           <div className="no-print flex gap-2">
-            {ent.canExportCsv && (
+            {ent.features.has("EXPORT") && (
               <a href={`/api/report/export?functionId=${functionId}&${qs}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold hover:bg-stone-100">
                 <Download className="size-4" /> CSV
               </a>

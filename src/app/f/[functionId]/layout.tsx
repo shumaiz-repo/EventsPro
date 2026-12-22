@@ -6,7 +6,7 @@ import { LogoMark } from "@/components/Logo";
 import { PendingScreen } from "@/components/PendingScreen";
 import { Card } from "@/components/ui";
 
-const ROLE_LABEL = { SUPER_ADMIN: "Super Admin", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
+const ROLE_LABEL = { SUPER_ADMIN: "Super Admin", OWNER: "Organiser", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
 
 export default async function FunctionLayout({
   children,

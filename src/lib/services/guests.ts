@@ -3,6 +3,9 @@ import { prisma, type Tx } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
 import { normalizePhone, phoneSearchFragment } from "../phone";
+import { assertCanAddGuests, getEntitlement } from "../entitlements";
+import { QUESTIONS, cleanPreferences, customQuestionsOf, type Preferences } from "../preferences";
+import { syncArrangements } from "./care";
 import {
   guestCreateSchema,
   guestUpdateSchema,
@@ -48,6 +51,12 @@ export function toGuestDto(access: Access, g: GuestWithRefs) {
     planStatus: g.planStatus,
     addedBy: g.addedBy,
     subFunctions: sortedSubFunctions(g),
+    isSpecial: g.isSpecial,
+    preferences: (g.preferences ?? {}) as Preferences,
+    askExtra: g.askExtra,
+    rsvpStatus: g.rsvpStatus,
+    rsvpHeadcount: g.rsvpHeadcount,
+    inviteStatus: g.inviteStatus,
     possibleDuplicateOfId: g.possibleDuplicateOfId,
     createdAt: g.createdAt.toISOString(),
     canEdit: canEditGuest(access, g),
@@ -208,9 +217,12 @@ export async function createGuest(access: Access, input: unknown) {
   // Always checked, whatever the caller's search permissions.
   const existing = await findDuplicate(functionId, phone.matchKey);
   if (existing && !data.force) throw duplicateError(access, existing);
+  await assertCanAddGuests(prisma, functionId, 1);
+  const extras = await organiserExtras(access, data, {});
 
-  const guest = await prisma.guest.create({
+  const created = await prisma.guest.create({
     data: {
+      ...extras,
       functionId,
       name: data.name.replace(/\s+/g, " "),
       phoneRaw: data.phone.trim(),
@@ -226,12 +238,31 @@ export async function createGuest(access: Access, input: unknown) {
         create: [...new Set(data.subFunctionIds)].map((subFunctionId) => ({ subFunctionId, functionId })),
       },
     },
-    include: guestInclude,
   });
-  return toGuestDto(access, guest);
+  await syncArrangements(prisma, created.id, {});
+  return toGuestDto(access, await loadGuest(access, created.id));
 }
 
-async function loadGuest(access: Access, id: string) {
+/** Special-guest fields, kept only when the event's plan has them. */
+async function organiserExtras(
+  access: Access,
+  data: { isSpecial?: boolean; preferences?: Record<string, unknown>; askExtra?: string[] },
+  old: Preferences,
+) {
+  if (data.isSpecial === undefined && data.preferences === undefined && data.askExtra === undefined) return {};
+  const ent = await getEntitlement(prisma, access.fn.id);
+  const out: { isSpecial?: boolean; preferences?: Prisma.InputJsonValue; askExtra?: string[] } = {};
+  if (data.isSpecial !== undefined && ent.features.has("SPECIAL_CARE")) out.isSpecial = data.isSpecial;
+  if (ent.features.has("PREFERENCES")) {
+    if (data.askExtra) out.askExtra = [...new Set(data.askExtra)];
+    if (data.preferences) {
+      out.preferences = cleanPreferences(old, data.preferences, QUESTIONS.map((q) => q.key), customQuestionsOf(access.fn.customQuestions)) as Prisma.InputJsonValue;
+    }
+  }
+  return out;
+}
+
+export async function loadGuest(access: Access, id: string) {
   const g = await prisma.guest.findFirst({
     where: { id, functionId: access.fn.id, deletedAt: null },
     include: guestInclude,
@@ -262,7 +293,8 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
     throw errors.forbidden("You cannot change the verification status.");
   }
 
-  const update: Prisma.GuestUncheckedUpdateInput = {};
+  const oldPreferences = (g.preferences ?? {}) as Preferences;
+  const update: Prisma.GuestUncheckedUpdateInput = await organiserExtras(access, fields, oldPreferences);
   if (fields.name) update.name = fields.name.replace(/\s+/g, " ");
   // A guest saved without a number can stay that way, but a saved number is not cleared.
   if (fields.phone === "" && g.phoneRaw) throw errors.invalid("Phone number is required.", { field: "phone" });
@@ -273,6 +305,11 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
       const existing = await findDuplicate(functionId, phone.matchKey, g.id);
       if (existing && !force) throw duplicateError(access, existing);
       update.possibleDuplicateOfId = existing?.id ?? null;
+      // The old link may have gone to the wrong person, so it stops working.
+      update.rsvpToken = null;
+      update.passToken = null;
+      update.inviteStatus = "NOT_STARTED";
+      update.waOptOut = false;
     }
     update.phoneRaw = fields.phone.trim();
     update.phoneE164 = phone.e164;
@@ -300,12 +337,16 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
 
   const updated = await prisma.$transaction(async (tx) => {
     if (fields.subFunctionIds) {
-      await tx.guestSubFunction.deleteMany({ where: { guestId: g.id } });
+      // Parts that stay keep the guest's answer.
+      await tx.guestSubFunction.deleteMany({ where: { guestId: g.id, subFunctionId: { notIn: fields.subFunctionIds } } });
       await tx.guestSubFunction.createMany({
         data: [...new Set(fields.subFunctionIds)].map((subFunctionId) => ({ subFunctionId, functionId, guestId: g.id })),
+        skipDuplicates: true,
       });
     }
-    return tx.guest.update({ where: { id: g.id }, data: update, include: guestInclude });
+    const saved = await tx.guest.update({ where: { id: g.id }, data: update, include: guestInclude });
+    if (fields.preferences) await syncArrangements(tx, g.id, oldPreferences);
+    return saved;
   });
   return toGuestDto(access, updated);
 }

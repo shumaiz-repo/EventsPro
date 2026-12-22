@@ -12,11 +12,16 @@ export function FunctionNav({ functionId, perms, variant }: { functionId: string
   const items = [
     { href: base, label: "Guests", icon: List, show: true },
     { href: `${base}/add`, label: "Add", icon: UserPlus, show: true },
+    { href: `${base}/invitations`, label: "Invites", icon: Mail, show: true },
     { href: `${base}/report`, label: "Report", icon: BarChart3, show: perms.canSeeReport },
-    { href: `${base}/invitations`, label: "Invitations", icon: Mail, show: variant === "top" },
     { href: `${base}/settings`, label: "Settings", icon: Settings, show: perms.canManageSettings },
   ].filter((i) => i.show);
-  const active = (href: string) => (href === base ? path === base || path.startsWith(`${base}/guests`) : path.startsWith(href));
+  const active = (href: string) => {
+    if (href === base) return path === base || path.startsWith(`${base}/guests`);
+    // Special guests and check-in are tabs of the invitations page.
+    if (href.endsWith("/invitations")) return ["invitations", "care", "door"].some((p) => path.startsWith(`${base}/${p}`));
+    return path.startsWith(href);
+  };
 
   if (variant === "top") {
     return (

@@ -13,6 +13,7 @@ datasource db {
 
 enum Role {
   SUPER_ADMIN
+  OWNER
   FUNCTION_MANAGER
   CONTRIBUTOR
 }
@@ -41,8 +42,40 @@ enum RequestStatus {
   DISMISSED
 }
 
+/// SHARED = opened in the sender's own WhatsApp, so delivery is unknown. The rest come from a connected sender.
 enum InviteStatus {
   NOT_STARTED
+  SHARED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum EventStatus {
+  ACTIVE
+  POSTPONED
+  CANCELLED
+}
+
+enum RsvpStatus {
+  PENDING
+  YES
+  NO
+  MAYBE
+}
+
+enum ArrangementStatus {
+  NEW
+  IN_PROGRESS
+  ARRANGED
+  CANCELLED
+}
+
+enum MessageDirection {
+  IN
+  OUT
 }
 
 enum Channel {
@@ -129,6 +162,21 @@ model EventFunction {
   isListFinalized    Boolean  @default(false)
   aiEnabled          Boolean  @default(false) // names and numbers typed to the assistant leave the app
   aiProvider         AiProvider @default(CLAUDE)
+  planKey            String   @default("FREE") // a key from src/lib/plans.ts
+  planUntil          DateTime? @db.Date // after this day the event falls back to the free plan
+  planRequest        String? // plan the organiser asked for
+  timeZone           String   @default("Asia/Kolkata")
+  eventStatus        EventStatus @default(ACTIVE)
+  statusNote         String?
+  rsvpEnabled        Boolean  @default(false)
+  rsvpDeadline       DateTime? @db.Date
+  rsvpLimitToInvited Boolean  @default(false)
+  guestMessages      Boolean  @default(true)
+  askAll             String[] @default([]) // question keys from src/lib/preferences.ts
+  askSpecial         String[] @default([])
+  customQuestions    Json? // [{ id, label }]
+  passEnabled        Boolean  @default(false)
+  inviteText         String?
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -146,18 +194,21 @@ model EventFunction {
   selfAddLinks  SelfAddLink[]
   guestRequests GuestRequest[]
   aiUsage       AiUsage[]
+  arrangements  Arrangement[]
+  messages      GuestMessage[]
+  checkIns      CheckIn[]
+  whatsApp      WhatsAppConnection?
 
   @@map("Function")
 }
 
+/// Limits for one event that differ from its plan. Empty = use the plan.
 model FunctionEntitlement {
   id                 String        @id @default(cuid())
   functionId         String        @unique
-  maxApprovedMembers Int           @default(50)
-  maxSubFunctions    Int           @default(10)
-  canExportCsv       Boolean       @default(true)
-  canSendInvites     Boolean       @default(false)
-  canBuildCards      Boolean       @default(false)
+  maxGuests          Int?
+  maxApprovedMembers Int?
+  maxSubFunctions    Int?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   function           EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
@@ -216,6 +267,7 @@ model SubFunction {
   updatedAt    DateTime           @updatedAt
   function     EventFunction      @relation(fields: [functionId], references: [id], onDelete: Cascade)
   guests       GuestSubFunction[]
+  checkIns     CheckIn[]
 
   @@unique([functionId, name])
 }
@@ -231,6 +283,7 @@ model Membership {
   canSearchExistingByName  Boolean          @default(false)
   canSearchExistingByPhone Boolean          @default(false)
   canVerifyGuests          Boolean          @default(false)
+  canCheckIn               Boolean          @default(false)
   joinedViaInviteId        String?
   approvedAt               DateTime?
   approvedById             String?
@@ -240,6 +293,8 @@ model Membership {
   user                     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   guestsAdded              Guest[]          @relation("GuestAddedBy")
   importBatches            ImportBatch[]
+  arrangements             Arrangement[]
+  checkIns                 CheckIn[]
 
   @@unique([functionId, userId])
   @@index([functionId, status])
@@ -313,6 +368,20 @@ model Guest {
   inviteStatus          InviteStatus       @default(NOT_STARTED)
   preferredChannel      Channel?
   inviteMeta            Json?
+  invitedAt             DateTime?
+  isSpecial             Boolean            @default(false)
+  preferences           Json?
+  askExtra              String[]           @default([])
+  rsvpToken             String?            @unique
+  passToken             String?            @unique
+  rsvpStatus            RsvpStatus         @default(PENDING)
+  rsvpAt                DateTime?
+  rsvpVia               String? // WEB, WHATSAPP or ORGANISER
+  rsvpHeadcount         Int?
+  rsvpGents             Int?
+  rsvpLadies            Int?
+  rsvpKids              Int?
+  waOptOut              Boolean            @default(false)
   deletedAt             DateTime?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
@@ -322,8 +391,12 @@ model Guest {
   addedBy               Membership         @relation("GuestAddedBy", fields: [addedByMembershipId], references: [id])
   importBatch           ImportBatch?       @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   subFunctions          GuestSubFunction[]
+  arrangements          Arrangement[]
+  messages              GuestMessage[]
+  checkIns              CheckIn[]
 
   @@index([functionId, phoneMatchKey])
+  @@index([functionId, rsvpStatus])
   @@index([functionId, addedByMembershipId])
 }
 
@@ -332,6 +405,7 @@ model GuestSubFunction {
   functionId    String
   guestId       String
   subFunctionId String
+  rsvp          RsvpStatus  @default(PENDING)
   guest         Guest       @relation(fields: [guestId], references: [id], onDelete: Cascade)
   subFunction   SubFunction @relation(fields: [subFunctionId], references: [id], onDelete: Cascade)
 
@@ -409,4 +483,104 @@ model ImportBatch {
   function     EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
   membership   Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   guests       Guest[]
+}
+
+/// Something to organise for one guest: a hotel, a pickup and so on.
+model Arrangement {
+  id         String            @id @default(cuid())
+  functionId String
+  guestId    String
+  type       String // an "arrange" question key from src/lib/preferences.ts, or OTHER
+  status     ArrangementStatus @default(NEW)
+  assigneeId String?
+  note       String? // for the team
+  guestNote  String? // shown to the guest on their invitation page
+  changed    Boolean           @default(false) // the guest changed something after this was started
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  function   EventFunction     @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guest      Guest             @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  assignee   Membership?       @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@unique([guestId, type])
+  @@index([functionId, status])
+}
+
+/// Everything sent to a guest and everything they wrote back.
+model GuestMessage {
+  id                    String           @id @default(cuid())
+  functionId            String
+  guestId               String
+  direction             MessageDirection
+  kind                  String // INVITE, REMINDER, PASS, REPLY, MESSAGE
+  channel               String // WEB, WHATSAPP or SHARED (opened in the sender's own WhatsApp)
+  body                  String
+  waMessageId           String?          @unique
+  status                String?
+  error                 String?
+  createdByMembershipId String?
+  readAt                DateTime?
+  createdAt             DateTime         @default(now())
+  function              EventFunction    @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guest                 Guest            @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([functionId, createdAt])
+  @@index([guestId, createdAt])
+}
+
+model CheckIn {
+  id            String        @id @default(cuid())
+  functionId    String
+  guestId       String
+  subFunctionId String
+  count         Int
+  membershipId  String
+  undoneAt      DateTime?
+  createdAt     DateTime      @default(now())
+  function      EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guest         Guest         @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  subFunction   SubFunction   @relation(fields: [subFunctionId], references: [id], onDelete: Cascade)
+  membership    Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([functionId, subFunctionId])
+  @@index([guestId])
+}
+
+/// One event's WhatsApp Business sender. The two secrets are encrypted (src/lib/secret-box.ts).
+model WhatsAppConnection {
+  id            String        @id @default(cuid())
+  functionId    String        @unique
+  phoneNumberId String
+  wabaId        String
+  displayNumber String?
+  verifiedName  String?
+  tokenBox      String
+  appSecretBox  String
+  verifyToken   String
+  webhookSeenAt DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  function      EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([phoneNumberId])
+}
+
+/// The site owner's changes to a plan. Plans without a row use src/lib/plans.ts.
+model SitePlan {
+  key                String   @id
+  name               String
+  price              Decimal? @db.Decimal(10, 2) // per event; empty = not set yet
+  maxGuests          Int? // empty = unlimited
+  maxApprovedMembers Int
+  maxSubFunctions    Int
+  features           String[]
+  updatedAt          DateTime @updatedAt
+}
+
+model SiteSetting {
+  id               String   @id @default("site")
+  openSignup       Boolean  @default(false) // anyone who signs in may create events
+  maxEventsPerUser Int      @default(3)
+  currency         String   @default("USD")
+  updatedAt        DateTime @updatedAt
 }

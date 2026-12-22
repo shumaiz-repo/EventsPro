@@ -18,7 +18,15 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **List lock:** finalize the list so helpers can no longer change it.
 - **Installable:** add it to a phone's home screen.
 
-Sending invitations and designing invitation cards are not built yet. The database already has fields for them.
+- **Invitations and replies:** every guest gets a private link to say yes, no or not sure for each part, with the number of people. The organiser can turn this on or off.
+- **Greetings:** guests can write to the host, also when they cannot come. Messages are kept with the event.
+- **Preferences:** choose what to ask, such as food, allergies, seating or your own questions. Totals are ready for the caterer.
+- **Special guests:** hotel, pickup and access requests become tasks that any team member can take care of.
+- **WhatsApp:** send from your own WhatsApp for free, or connect a business number to send to many and record replies.
+- **Entry pass:** confirmed guests get a QR code, and the team checks them in with a phone camera or by name.
+- **Plans:** the site owner sets the limits, features and prices of Free, Lite and Pro, and chooses the plan of each event.
+
+Designed invitation cards and online payment are not built yet. See the [roadmap](docs/ROADMAP.md) for these and for catering and hall booking.
 
 ## Tech stack
 
@@ -91,6 +99,39 @@ What each company does with the data:
 - **Gemini:** with a free key, Google may use what is sent to improve its products. With a paid key it does not.
 - **ChatGPT:** OpenAI does not train on API data by default, and keeps it for up to 30 days to check for abuse. A ChatGPT subscription does not include API use.
 
+### Inviting guests
+
+1. In Settings → Replies and guests, turn on replies and choose the questions.
+2. In Settings → Function, finalize the guest list.
+3. Open Invites and tap "Invite on WhatsApp" next to a guest. WhatsApp opens with the message ready, and you press Send.
+
+The link in the message starts with `AUTH_URL`. With `localhost` it opens only on your own computer, so put the site online before you invite real guests.
+
+### Connecting a WhatsApp sender
+
+This is optional and part of the Pro plan. It uses Meta's WhatsApp Business Platform. You need:
+
+- the site online with an `https` address
+- a Meta business account and an app with WhatsApp added, from [Meta for Developers](https://developers.facebook.com)
+- a phone number that can get a call or SMS and is not in use in the WhatsApp app
+- a payment method at Meta, which charges for messages
+- a system user access token with `whatsapp_business_messaging` and `whatsapp_business_management`
+- guests who agreed to get WhatsApp messages from you
+
+Enter the values in the event's Settings → WhatsApp. The same page shows the callback address for Meta and sends the message texts for approval. The token and app secret are stored encrypted. An access token can expire, and then sending stops until you enter a new one.
+
+### Plans
+
+| | Free | Lite | Pro |
+|---|---|---|---|
+| Guests | 100 | 1000 | Unlimited |
+| Team members | 5 | 20 | 200 |
+| Replies and greetings | Yes | Yes | Yes |
+| Export, preferences, special guests, entry pass | | Yes | Yes |
+| Own questions, WhatsApp sender, assistant | | | Yes |
+
+One guest is one entry on the list, so a household counts once. The Super Admin changes all of this on the Site page, and can let other people create events there. Prices for Lite and Pro are empty until you set them.
+
 ## Environment variables
 
 | Variable | What it does |
@@ -99,7 +140,8 @@ What each company does with the data:
 | `AUTH_SECRET` | Signs the login cookies. Use a different random value in each environment. |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client. Not needed when you use the dev login. |
 | `AUTH_URL` | Address of the site. Invite links are built from it. |
-| `SUPER_ADMIN_EMAIL` | The account that can create events and change settings. |
+| `DATA_KEY` | Encrypts the WhatsApp keys in the database. When it is empty, `AUTH_SECRET` is used. If you change it, organisers must enter their WhatsApp keys again. |
+| `SUPER_ADMIN_EMAIL` | The site owner. Sets plans and can manage every event. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
 | `CLAUDE_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL` | Optional. Use a different model from the default. |
 | `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the assistant across the site. The default is 5. |
@@ -138,8 +180,9 @@ prisma/            Database schema, migrations and demo data
 src/app/           Pages and API routes
 src/components/    Forms, lists and other interface parts
 src/lib/           Access rules, phone matching, validation
-src/lib/services/  Guests, import, requests, assistant, report, members and settings
+src/lib/services/  Guests, replies, invitations, WhatsApp, check-in, plans and more
 tests/             API, contact reading and phone number tests
+docs/              Roadmap
 ```
 
 ## Privacy
@@ -148,6 +191,9 @@ Guest lists hold people's names and phone numbers. Don't commit `.env`, exported
 
 - **Contacts:** the app never receives a whole address book. A contacts file is read in the browser, and only the people you tick are sent.
 - **Add-yourself links:** the public form shows the event's name, host, date, city and list of places. It never shows guests or says whether a number is already invited.
+- **Invitation links:** each link is secret and shows only that guest's own details. Team notes are never shown. Correcting a guest's phone number makes a new link, because the old one may be with a stranger.
+- **Sensitive answers:** allergies, access needs and travel plans are personal. Ask only for what you will use, and check the privacy rules in your country.
+- **WhatsApp sender:** names, numbers and messages pass through Meta. Guests who reply STOP get no more messages from the connected sender.
 - **Assistant:** messages, pictures and the unsaved draft list go to the AI service chosen for the event. Saved guests are not sent. EventsPro stores the cost of each request, not its text.
 
 ## License

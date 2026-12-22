@@ -1,6 +1,13 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { countApprovedMembers, getEntitlement } from "@/lib/entitlements";
+import { customQuestionsOf } from "@/lib/preferences";
+import { DEFAULT_INVITE_TEXT } from "@/lib/services/invitations";
+import { getSite, loadPlans } from "@/lib/services/plans";
+import { getWhatsAppSettings } from "@/lib/services/whatsapp";
+import { PlanSettings } from "@/components/settings/PlanSettings";
+import { RsvpSettings } from "@/components/settings/RsvpSettings";
+import { WhatsAppSettings } from "@/components/settings/WhatsAppSettings";
 import { approvedPageAccess } from "@/lib/page-access";
 import { getFunctionType } from "@/lib/presets";
 import { configuredProviders } from "@/lib/services/ai-providers";
@@ -19,6 +26,9 @@ export const metadata = { title: "Settings" };
 
 const TABS = [
   ["function", "Function"],
+  ["rsvp", "Replies and guests"],
+  ["whatsapp", "WhatsApp"],
+  ["plan", "Plan"],
   ["profile", "Card details"],
   ["sub-functions", "Sub-functions"],
   ["invites", "Invite links"],
@@ -38,14 +48,14 @@ export default async function SettingsPage({
   const access = await approvedPageAccess(functionId);
   if (!access) return null;
   if (!access.perms.canManageSettings) {
-    return <Card className="text-center text-stone-600">Only the Super Admin can change settings.</Card>;
+    return <Card className="text-center text-stone-600">Only the organiser can change settings.</Card>;
   }
   const { tab = "function" } = await searchParams;
   const fn = access.fn;
 
   let content: React.ReactNode = null;
   if (tab === "function") {
-    const [ent, approved] = await Promise.all([getEntitlement(prisma, functionId), countApprovedMembers(prisma, functionId)]);
+    const ent = await getEntitlement(prisma, functionId);
     content = (
       <FunctionSettings
         fn={{
@@ -54,8 +64,38 @@ export default async function SettingsPage({
           kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized, aiEnabled: fn.aiEnabled, aiProvider: fn.aiProvider,
           typeLabel: getFunctionType(fn.type)?.label ?? fn.type,
         }}
-        entitlement={{ ...ent, approvedCount: approved }}
+        aiInPlan={ent.features.has("ASSISTANT")}
         aiReady={configuredProviders()}
+      />
+    );
+  } else if (tab === "rsvp") {
+    const ent = await getEntitlement(prisma, functionId);
+    const zones = Intl.supportedValuesOf("timeZone");
+    content = (
+      <RsvpSettings
+        functionId={functionId}
+        features={[...ent.features]}
+        defaultInviteText={DEFAULT_INVITE_TEXT}
+        timeZones={zones.includes(fn.timeZone) ? zones : [fn.timeZone, ...zones]}
+        initial={{
+          rsvpEnabled: fn.rsvpEnabled, rsvpDeadline: fn.rsvpDeadline?.toISOString().slice(0, 10) ?? "", rsvpLimitToInvited: fn.rsvpLimitToInvited,
+          guestMessages: fn.guestMessages, passEnabled: fn.passEnabled, timeZone: fn.timeZone, eventStatus: fn.eventStatus, statusNote: fn.statusNote ?? "",
+          askAll: fn.askAll, askSpecial: fn.askSpecial, customQuestions: customQuestionsOf(fn.customQuestions), inviteText: fn.inviteText ?? "",
+        }}
+      />
+    );
+  } else if (tab === "whatsapp") {
+    const [data, ent] = await Promise.all([getWhatsAppSettings(access), getEntitlement(prisma, functionId)]);
+    content = <WhatsAppSettings key={data.connection?.phoneNumberId ?? "none"} functionId={functionId} data={data} inPlan={ent.features.has("WHATSAPP_SENDER")} />;
+  } else if (tab === "plan") {
+    const [ent, plans, site, members, guests] = await Promise.all([
+      getEntitlement(prisma, functionId), loadPlans(), getSite(), countApprovedMembers(prisma, functionId),
+      prisma.guest.count({ where: { functionId, deletedAt: null } }),
+    ]);
+    content = (
+      <PlanSettings
+        functionId={functionId} plans={plans} currency={site.currency} current={ent.planKey} requested={fn.planRequest} planUntil={fn.planUntil?.toISOString().slice(0, 10) ?? null}
+        guests={guests} maxGuests={ent.maxGuests} members={members} maxMembers={ent.maxApprovedMembers} isSiteOwner={access.perms.isSuperAdmin}
       />
     );
   } else if (tab === "profile") {

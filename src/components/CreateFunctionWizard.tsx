@@ -45,6 +45,7 @@ export function CreateFunctionWizard({ types, defaultHostName }: { types: TypeOp
         body: {
           ...basics,
           type,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           hostPhone: basics.hostPhone || null,
           notes: basics.notes || null,
           ...(withProfile ? { profile: p, relatives } : {}),

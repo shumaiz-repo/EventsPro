@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { normalizePhone } from "@/lib/phone";
+import { QUESTIONS, QUESTION_KEYS, type CustomQuestion, type Preferences } from "@/lib/preferences";
 import type { GuestDto, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure, useAction } from "./api";
 import { SaveError, useToast } from "./Feedback";
+import { QuestionFields } from "./QuestionFields";
 import { Button, Card, Chip, Field, PlanBadge, inputCls } from "./ui";
 
 type Opt = { id: string; name: string };
@@ -24,6 +26,17 @@ interface Props {
   canVerify: boolean;
   canDelete: boolean;
   blockedMessage?: string | null;
+  /** Which guest details this event's plan has. */
+  care?: CareOptions;
+}
+
+export interface CareOptions {
+  preferences: boolean;
+  special: boolean;
+  /** Already asked by the event's settings. */
+  askAll: string[];
+  askSpecial: string[];
+  custom: CustomQuestion[];
 }
 
 interface Duplicate {
@@ -69,6 +82,10 @@ export function GuestForm(props: Props) {
   const [ladies, setLadies] = useState(num(guest?.ladiesCount));
   const [kids, setKids] = useState(num(guest?.kidsCount));
   const [notes, setNotes] = useState(guest?.notes ?? "");
+  const [isSpecial, setIsSpecial] = useState(guest?.isSpecial ?? false);
+  const [prefs, setPrefs] = useState<Preferences>(guest?.preferences ?? {});
+  const [prefsTouched, setPrefsTouched] = useState(false);
+  const [askExtra, setAskExtra] = useState<string[]>(guest?.askExtra ?? []);
   const [planStatus, setPlanStatus] = useState(guest?.planStatus ?? "DRAFT");
   const [newCat, setNewCat] = useState<string | null>(null);
   const [dup, setDup] = useState<Duplicate | null>(null);
@@ -106,6 +123,10 @@ export function GuestForm(props: Props) {
     ladiesCount: breakdownUsed ? ladies : null,
     kidsCount: breakdownUsed ? kids : null,
     notes: notes || null,
+    ...(props.care?.special ? { isSpecial } : {}),
+    // Sent only when touched, so an open form does not undo what the guest just answered.
+    ...(props.care?.preferences && prefsTouched ? { preferences: prefs } : {}),
+    ...(props.care?.preferences ? { askExtra } : {}),
     ...(editing && props.canVerify ? { planStatus } : {}),
     force,
   });
@@ -139,6 +160,10 @@ export function GuestForm(props: Props) {
       setName("");
       setPhone("");
       setNotes("");
+      setIsSpecial(false);
+      setPrefs({});
+      setPrefsTouched(false);
+      setAskExtra([]);
       setHeadcount("1");
       setGents("");
       setLadies("");
@@ -265,6 +290,31 @@ export function GuestForm(props: Props) {
         <Field label="Notes">
           <textarea className={inputCls} rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={readOnly} />
         </Field>
+
+        {props.care?.special && (
+          <label className="flex min-h-11 items-start gap-3">
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={isSpecial} disabled={readOnly} onChange={(e) => setIsSpecial(e.target.checked)} />
+            <span><span className="text-sm font-medium">Special guest</span><span className="block text-xs text-stone-500">A VIP, or someone travelling who may need a hotel or pickup. The guest does not see this.</span></span>
+          </label>
+        )}
+        {props.care?.preferences && !readOnly && (
+          <details className="rounded-xl border border-stone-200 p-3">
+            <summary className="min-h-8 cursor-pointer text-sm font-medium">Preferences and travel{Object.keys(prefs).length > 0 && " (filled in)"}</summary>
+            <div className="mt-3 space-y-5">
+              <p className="text-sm text-stone-600">Fill in what you already know. A hotel, pickup or access request becomes a task for the team.</p>
+              <QuestionFields keys={QUESTION_KEYS} custom={props.care.custom} value={prefs} onChange={(p) => { setPrefs(p); setPrefsTouched(true); }} />
+              <div>
+                <h3 className="mb-1 text-sm font-medium text-stone-700">Also ask this guest on their invitation</h3>
+                <div className="flex flex-wrap gap-2">
+                  {QUESTIONS.map((x) => {
+                    const always = props.care!.askAll.includes(x.key) || (isSpecial && props.care!.askSpecial.includes(x.key));
+                    return <Chip key={x.key} selected={always || askExtra.includes(x.key)} disabled={always} onClick={() => setAskExtra(askExtra.includes(x.key) ? askExtra.filter((k) => k !== x.key) : [...askExtra, x.key])}>{x.label}</Chip>;
+                  })}
+                </div>
+              </div>
+            </div>
+          </details>
+        )}
 
         {editing && (
           <Field label="Verification">

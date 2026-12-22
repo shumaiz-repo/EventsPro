@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AI_PROVIDER_KEYS } from "./ai-options";
 import { FUNCTION_TYPE_KEYS } from "./presets";
+import { FEATURE_KEYS } from "./plans";
+import { QUESTION_KEYS } from "./preferences";
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 
@@ -22,6 +24,15 @@ const optCount = z.preprocess(
   blankToNull,
   z.coerce.number().int().min(0, "Cannot be negative").max(50).nullable().optional(),
 );
+
+function isTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const optId = z.preprocess(blankToNull, z.string().min(1).nullable().optional());
 
@@ -63,6 +74,8 @@ export const functionCreateSchema = z.object({
   hostName: reqText(1, 120, "Host name"),
   hostPhone: optText(40),
   notes: optText(1000),
+  /** From the browser of whoever creates the event. */
+  timeZone: z.string().max(60).refine(isTimeZone).optional().catch(undefined),
   profile: profileSchema.optional(),
   relatives: z.array(relativeSchema).max(100).optional(),
 });
@@ -82,6 +95,18 @@ export const functionUpdateSchema = z.object({
   isListFinalized: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
   aiProvider: z.enum(AI_PROVIDER_KEYS).optional(),
+  timeZone: z.string().max(60).refine(isTimeZone, "Choose a time zone from the list").optional(),
+  eventStatus: z.enum(["ACTIVE", "POSTPONED", "CANCELLED"]).optional(),
+  statusNote: optText(300),
+  rsvpEnabled: z.boolean().optional(),
+  rsvpDeadline: optDate,
+  rsvpLimitToInvited: z.boolean().optional(),
+  guestMessages: z.boolean().optional(),
+  askAll: z.array(z.enum(QUESTION_KEYS)).max(50).optional(),
+  askSpecial: z.array(z.enum(QUESTION_KEYS)).max(50).optional(),
+  customQuestions: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,20}$/), label: reqText(2, 160, "Question") })).max(10).optional(),
+  passEnabled: z.boolean().optional(),
+  inviteText: optText(1500),
 });
 
 export const profileUpdateSchema = profileSchema.extend({
@@ -130,6 +155,9 @@ export const guestCreateSchema = z.object({
   ladiesCount: optCount,
   kidsCount: optCount,
   notes: optText(500),
+  isSpecial: z.boolean().optional(),
+  preferences: z.record(z.string(), z.unknown()).optional(), // cleaned by cleanPreferences
+  askExtra: z.array(z.enum(QUESTION_KEYS)).max(50).optional(),
   force: z.boolean().optional(),
 });
 
@@ -221,6 +249,7 @@ export const memberUpdateSchema = z.object({
   canSearchExistingByName: z.boolean().optional(),
   canSearchExistingByPhone: z.boolean().optional(),
   canVerifyGuests: z.boolean().optional(),
+  canCheckIn: z.boolean().optional(),
 });
 
 export const displayNameSchema = z.object({ displayName: reqText(1, 80, "Display name") });
@@ -228,3 +257,75 @@ export const displayNameSchema = z.object({ displayName: reqText(1, 80, "Display
 export type FunctionCreateInput = z.infer<typeof functionCreateSchema>;
 export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
 export type GuestUpdateInput = z.infer<typeof guestUpdateSchema>;
+
+// ---------- RSVP, messages, arrangements, check-in ----------
+
+export const RSVP_ANSWERS = ["YES", "NO", "MAYBE"] as const;
+
+export const rsvpSchema = z.object({
+  /** Sub-function id -> answer. */
+  answers: z.record(z.string(), z.enum(RSVP_ANSWERS)),
+  headcount: z.preprocess(blankToNull, z.coerce.number().int().min(1, "At least 1").max(50).nullable().optional()),
+  gentsCount: optCount,
+  ladiesCount: optCount,
+  kidsCount: optCount,
+  preferences: z.record(z.string(), z.unknown()).optional(),
+  message: optText(1000),
+});
+
+export const guestMessageSchema = z.object({ message: reqText(1, 1000, "Message") });
+
+export const MESSAGE_KINDS = ["INVITE", "REMINDER", "PASS"] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+export const markSharedSchema = z.object({ guestId: z.string().min(1), kind: z.enum(MESSAGE_KINDS) });
+export const sendSchema = z.object({
+  guestIds: z.array(z.string()).min(1).max(25),
+  kind: z.enum(MESSAGE_KINDS),
+  /** Send again to people who already got this. */
+  again: z.boolean().default(false),
+  agreed: z.literal(true, { error: "Confirm that these guests agreed to get WhatsApp messages." }),
+});
+export const replySchema = z.object({ guestId: z.string().min(1), text: reqText(1, 1000, "Message") });
+
+export const whatsAppSchema = z.object({
+  phoneNumberId: z.string().trim().regex(/^\d{5,30}$/, "The phone number ID has digits only. It is not the phone number itself."),
+  wabaId: z.string().trim().regex(/^\d{5,30}$/, "The WhatsApp Business Account ID has digits only."),
+  /** Blank keeps the saved one. */
+  token: optText(1000),
+  appSecret: optText(200),
+});
+
+export const arrangementCreateSchema = z.object({ guestId: z.string().min(1), type: z.string().min(1).max(40) });
+export const arrangementUpdateSchema = z.object({
+  status: z.enum(["NEW", "IN_PROGRESS", "ARRANGED", "CANCELLED"]).optional(),
+  assigneeId: optId,
+  note: optText(1000),
+  guestNote: optText(1000),
+});
+
+export const checkInSchema = z.object({
+  guestId: z.string().min(1),
+  subFunctionId: z.string().min(1),
+  count: z.coerce.number().int().min(1, "At least 1").max(50),
+  /** Let in more people than expected. */
+  force: z.boolean().default(false),
+});
+
+// ---------- Site owner ----------
+
+export const planSchema = z.object({
+  name: reqText(1, 40, "Name"),
+  price: z.preprocess(blankToNull, z.coerce.number().min(0).max(1_000_000).nullable()),
+  maxGuests: z.preprocess(blankToNull, z.coerce.number().int().min(1).max(1_000_000).nullable()),
+  maxApprovedMembers: z.coerce.number().int().min(1).max(10_000),
+  maxSubFunctions: z.coerce.number().int().min(1).max(200),
+  features: z.array(z.enum(FEATURE_KEYS)),
+});
+export const eventPlanSchema = z.object({ planKey: z.string().min(1), planUntil: optDate });
+export const planRequestSchema = z.object({ planKey: z.string().min(1) });
+export const siteSchema = z.object({
+  openSignup: z.boolean(),
+  maxEventsPerUser: z.coerce.number().int().min(1).max(1000),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a 3-letter code such as USD, AED or INR"),
+});

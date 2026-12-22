@@ -5,7 +5,7 @@ import { sessionState } from "./session-state";
 export const ADMIN_EMAIL = "admin@test.local";
 
 export async function resetDb() {
-  await prisma.$executeRawUnsafe(`TRUNCATE "User", "Function", "VerificationToken" CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "User", "Function", "VerificationToken", "SitePlan", "SiteSetting" CASCADE`);
   sessionState.userId = null;
 }
 

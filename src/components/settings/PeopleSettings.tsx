@@ -7,7 +7,7 @@ import { api, useAction } from "../api";
 import { SaveError, useToast } from "../Feedback";
 import { Badge, Button, Card, Field, inputCls } from "../ui";
 
-const ROLE = { SUPER_ADMIN: "Super Admin", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
+const ROLE = { SUPER_ADMIN: "Super Admin", OWNER: "Organiser", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
 
 interface Link {
   id: string;
@@ -123,6 +123,7 @@ interface Member {
   canSearchExistingByName: boolean;
   canSearchExistingByPhone: boolean;
   canVerifyGuests: boolean;
+  canCheckIn: boolean;
   guestsAdded: number;
 }
 
@@ -131,6 +132,7 @@ const FLAGS = [
   ["canSearchExistingByName", "Search by name"],
   ["canSearchExistingByPhone", "Search by phone"],
   ["canVerifyGuests", "Verify guests"],
+  ["canCheckIn", "Check guests in"],
 ] as const;
 
 export function MemberSettings({ functionId, data }: { functionId: string; data: { approvedCount: number; maxApprovedMembers: number; members: Member[] } }) {
@@ -161,7 +163,7 @@ export function MemberSettings({ functionId, data }: { functionId: string; data:
               <Badge>{ROLE[m.role]}</Badge>
             </div>
           </div>
-          {m.role !== "SUPER_ADMIN" && (
+          {m.role !== "SUPER_ADMIN" && m.role !== "OWNER" && (
             <>
               <div className="flex flex-wrap gap-2">
                 {m.status !== "APPROVED" && (

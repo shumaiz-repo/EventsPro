@@ -42,7 +42,7 @@ export default async function GuestsPage({
       members={members}
       waiting={waiting}
       perms={access.perms}
-      canExport={access.perms.isManager && ent.canExportCsv}
+      canExport={access.perms.isManager && ent.features.has("EXPORT")}
     />
   );
 }

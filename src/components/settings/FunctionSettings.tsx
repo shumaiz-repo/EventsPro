@@ -30,13 +30,14 @@ interface Fn {
 
 export function FunctionSettings({
   fn,
-  entitlement,
   aiReady,
+  aiInPlan,
 }: {
   fn: Fn;
   /** AI services that have an API key on the server. */
   aiReady: AiProviderKey[];
-  entitlement: { maxApprovedMembers: number; maxSubFunctions: number; canExportCsv: boolean; canSendInvites: boolean; canBuildCards: boolean; approvedCount: number };
+  /** The plan includes the assistant. */
+  aiInPlan: boolean;
 }) {
   const router = useRouter();
   const [v, setV] = useState(fn);
@@ -113,11 +114,12 @@ export function FunctionSettings({
               Adds guests from a typed message, a pasted list or a screenshot. Names and numbers sent to it go to the AI service you choose here, and most messages cost a little.
             </p>
           </div>
-          <Button variant={fn.aiEnabled ? "secondary" : "primary"} disabled={pending} onClick={() => void save({ aiEnabled: !fn.aiEnabled }, fn.aiEnabled ? "Assistant turned off" : "Assistant turned on")}>
+          <Button variant={fn.aiEnabled ? "secondary" : "primary"} disabled={pending || (!fn.aiEnabled && !aiInPlan)} onClick={() => void save({ aiEnabled: !fn.aiEnabled }, fn.aiEnabled ? "Assistant turned off" : "Assistant turned on")}>
             {fn.aiEnabled ? "Turn off" : "Turn on"}
           </Button>
         </div>
         <div className="mt-4 space-y-2">
+          {!aiInPlan && <p className="text-sm text-amber-800">The assistant is not part of this event&apos;s plan.</p>}
           <h3 className="text-sm font-medium text-stone-700">AI service</h3>
           <div className="flex flex-wrap gap-2" role="group" aria-label="AI service">
             {AI_PROVIDER_KEYS.map((k) => (
@@ -137,16 +139,6 @@ export function FunctionSettings({
         </div>
       </Card>
 
-      <Card>
-        <h2 className="font-semibold">Plan limits</h2>
-        <ul className="mt-2 grid gap-1 text-sm text-stone-700 sm:grid-cols-2">
-          <li>Approved members: {entitlement.approvedCount} of {entitlement.maxApprovedMembers}</li>
-          <li>Sub-functions: up to {entitlement.maxSubFunctions}</li>
-          <li>CSV export: {entitlement.canExportCsv ? "on" : "off"}</li>
-          <li>Sending invitations: {entitlement.canSendInvites ? "on" : "not yet available"}</li>
-          <li>Card builder: {entitlement.canBuildCards ? "on" : "not yet available"}</li>
-        </ul>
-      </Card>
       {toastNode}
     </div>
   );

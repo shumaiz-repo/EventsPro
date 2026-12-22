@@ -2,9 +2,11 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { errors } from "../http";
 import { requireSettings, type Access } from "../access";
+import { assertFeature } from "../entitlements";
+import { FREE_PLAN, type Feature } from "../plans";
+import { getSite } from "./plans";
 import { displayNameFor, type CurrentUser } from "../session";
 import {
-  DEFAULT_ENTITLEMENT,
   DEFAULT_LOCATIONS,
   categoryKey,
   getFunctionType,
@@ -30,9 +32,20 @@ function profileData(p: ProfileInput | undefined) {
   };
 }
 
-/** Super Admin only. Creates the function with its type presets in one transaction. */
+/** The site owner always may. Other people may when sign-up is open, up to a number of events. */
+export async function canCreateFunctions(user: CurrentUser): Promise<{ allowed: boolean; reason?: string }> {
+  if (user.isSuperAdmin) return { allowed: true };
+  const site = await getSite();
+  if (!site.openSignup) return { allowed: false, reason: "Only the Super Admin can create functions." };
+  const mine = await prisma.eventFunction.count({ where: { createdByUserId: user.id } });
+  if (mine >= site.maxEventsPerUser) return { allowed: false, reason: `You can create up to ${site.maxEventsPerUser} events.` };
+  return { allowed: true };
+}
+
+/** Creates the function with its type presets in one transaction. */
 export async function createFunction(user: CurrentUser, input: unknown) {
-  if (!user.isSuperAdmin) throw errors.forbidden("Only the Super Admin can create functions.");
+  const may = await canCreateFunctions(user);
+  if (!may.allowed) throw errors.forbidden(may.reason);
   const data = functionCreateSchema.parse(input);
   const preset = getFunctionType(data.type);
   if (!preset) throw errors.invalid("Unknown function type.");
@@ -50,9 +63,11 @@ export async function createFunction(user: CurrentUser, input: unknown) {
         hostPhone: data.hostPhone ?? null,
         notes: data.notes ?? null,
         createdByUserId: user.id,
+        timeZone: data.timeZone,
+        planKey: user.isSuperAdmin ? "PRO" : FREE_PLAN, // the site owner can change it on the Site page
       },
     });
-    await tx.functionEntitlement.create({ data: { functionId: fn.id, ...DEFAULT_ENTITLEMENT } });
+    await tx.functionEntitlement.create({ data: { functionId: fn.id } });
     await tx.functionProfile.create({ data: { functionId: fn.id, ...profileData(data.profile) } });
     if (data.relatives?.length) {
       await tx.functionRelative.createMany({
@@ -79,7 +94,7 @@ export async function createFunction(user: CurrentUser, input: unknown) {
       data: {
         functionId: fn.id,
         userId: user.id,
-        role: "SUPER_ADMIN",
+        role: user.isSuperAdmin ? "SUPER_ADMIN" : "OWNER",
         status: "APPROVED",
         displayName: displayNameFor(user),
         canBrowseAllGuests: true,
@@ -121,10 +136,24 @@ function summary(f: { id: string; name: string; type: string; eventDate: Date; v
 export async function updateFunction(access: Access, input: unknown) {
   requireSettings(access);
   const data = functionUpdateSchema.parse(input);
-  const { eventDate, ...rest } = data;
+  const { eventDate, rsvpDeadline, customQuestions, ...rest } = data;
+  const needs: [unknown, Feature][] = [
+    [data.aiEnabled, "ASSISTANT"],
+    [data.rsvpEnabled, "RSVP"],
+    [data.passEnabled, "ENTRY_PASS"],
+    [data.askAll?.length, "PREFERENCES"],
+    [data.askSpecial?.length, "SPECIAL_CARE"],
+    [customQuestions?.length, "CUSTOM_QUESTIONS"],
+  ];
+  for (const [on, feature] of needs) if (on) await assertFeature(prisma, access.fn.id, feature);
   return prisma.eventFunction.update({
     where: { id: access.fn.id },
-    data: { ...rest, ...(eventDate ? { eventDate: toDate(eventDate) } : {}) },
+    data: {
+      ...rest,
+      ...(eventDate ? { eventDate: toDate(eventDate) } : {}),
+      ...(rsvpDeadline !== undefined ? { rsvpDeadline: rsvpDeadline ? toDate(rsvpDeadline) : null } : {}),
+      ...(customQuestions ? { customQuestions } : {}),
+    },
   });
 }
 

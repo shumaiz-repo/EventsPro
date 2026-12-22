@@ -1,6 +1,6 @@
 // Seeds demo data only when SEED_DEMO=true. Names and numbers are fake.
 import { PrismaClient, type PlanStatus } from "@prisma/client";
-import { DEFAULT_ENTITLEMENT, DEFAULT_LOCATIONS, categoryKey, getFunctionType } from "../src/lib/presets";
+import { DEFAULT_LOCATIONS, categoryKey, getFunctionType } from "../src/lib/presets";
 import { normalizePhone } from "../src/lib/phone";
 
 const prisma = new PrismaClient();
@@ -62,9 +62,10 @@ async function main() {
         venueCity: "Kozhikode",
         hostName: "Super Admin",
         createdByUserId: admin.id,
+        planKey: "PRO",
       },
     });
-    await tx.functionEntitlement.create({ data: { functionId: fn.id, ...DEFAULT_ENTITLEMENT } });
+    await tx.functionEntitlement.create({ data: { functionId: fn.id } });
     await tx.functionProfile.create({
       data: {
         functionId: fn.id,

@@ -128,7 +128,7 @@ export async function joinWithToken(user: CurrentUser, token: string) {
         data: {
           functionId,
           userId: user.id,
-          role: link.role === "SUPER_ADMIN" ? "CONTRIBUTOR" : link.role,
+          role: link.role === "FUNCTION_MANAGER" ? link.role : "CONTRIBUTOR",
           status: autoApprove ? "APPROVED" : "PENDING",
           displayName: displayNameFor(user),
           joinedViaInviteId: link.id,
@@ -181,6 +181,7 @@ export async function listMembers(access: Access) {
         canSearchExistingByName: m.canSearchExistingByName,
         canSearchExistingByPhone: m.canSearchExistingByPhone,
         canVerifyGuests: m.canVerifyGuests,
+        canCheckIn: m.canCheckIn,
         guestsAdded: m._count.guestsAdded,
         createdAt: m.createdAt.toISOString(),
       })),
@@ -193,6 +194,7 @@ export async function updateMember(access: Access, id: string, input: unknown) {
   const m = await prisma.membership.findFirst({ where: { id, functionId: access.fn.id } });
   if (!m) throw errors.notFound("Member not found.");
   if (m.role === "SUPER_ADMIN") throw errors.forbidden("The Super Admin cannot be changed here.");
+  if (m.role === "OWNER") throw errors.forbidden("The organiser cannot be changed here.");
 
   return prisma.$transaction(async (tx) => {
     const approving = data.status === "APPROVED" && m.status !== "APPROVED";

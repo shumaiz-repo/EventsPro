@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getCareOptions } from "@/lib/care-options";
 import { ApiError } from "@/lib/http";
 import { approvedPageAccess } from "@/lib/page-access";
 import { getGuest } from "@/lib/services/guests";
+import { getRsvpForGuest } from "@/lib/services/rsvp";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
 import { GuestForm } from "@/components/GuestForm";
+import { RsvpPanel } from "@/components/RsvpPanel";
 import { PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +21,8 @@ export default async function GuestPage({ params }: { params: Promise<{ function
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   });
-  const [subFunctions, categories, locations] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access)]);
+  const [subFunctions, categories, locations, care, rsvp] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access), getCareOptions(access), getRsvpForGuest(access, guestId)]);
+  const canRecord = access.fn.rsvpEnabled && (access.perms.isManager || guest.addedBy.id === access.membership.id);
 
   return (
     <div className="mx-auto max-w-xl">
@@ -26,6 +30,7 @@ export default async function GuestPage({ params }: { params: Promise<{ function
         <ArrowLeft className="size-4" /> Guests
       </Link>
       <PageTitle>{guest.name}</PageTitle>
+      {(canRecord || rsvp.messages.length > 0) && <div className="mb-4"><RsvpPanel key={rsvp.at ?? "none"} functionId={functionId} guestId={guestId} data={rsvp} canRecord={canRecord} /></div>}
       <GuestForm
         functionId={functionId}
         defaultCountryCode={access.fn.defaultCountryCode}
@@ -36,6 +41,7 @@ export default async function GuestPage({ params }: { params: Promise<{ function
         guest={guest}
         canVerify={access.perms.canVerify}
         canDelete={access.perms.isManager}
+        care={care}
       />
     </div>
   );

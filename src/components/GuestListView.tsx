@@ -7,6 +7,7 @@ import { Copy, Download, Search, Upload, UserPlus, Users } from "lucide-react";
 import type { Perms } from "@/lib/access";
 import type { GuestDto, GuestFilters, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure } from "./api";
+import { RsvpBadge } from "./InviteList";
 import { Badge, Button, Card, Chip, LinkButton, PlanBadge, cn, inputCls } from "./ui";
 
 type Opt = { id: string; name: string };
@@ -205,7 +206,7 @@ export function GuestListView({
                   <Link href={`/f/${functionId}/guests/${g.id}`} className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold">{g.name}</span>
-                      <PlanBadge status={g.planStatus} />
+                      <span className="flex shrink-0 gap-1"><RsvpBadge status={g.rsvpStatus} /><PlanBadge status={g.planStatus} /></span>
                     </div>
                     <div className="mt-0.5 text-sm text-stone-600">
                       <Users className="mr-1 inline size-4" />
@@ -261,7 +262,7 @@ export function GuestListView({
                     <td className="p-3">{g.location?.name ?? "—"}</td>
                     <td className="p-3 text-stone-600">{g.subFunctions.map((s) => s.name).join(", ")}</td>
                     <td className="p-3 text-right" title={breakdown(g) ?? undefined}>{g.expectedHeadcount}</td>
-                    <td className="p-3"><PlanBadge status={g.planStatus} /></td>
+                    <td className="p-3"><span className="flex gap-1"><PlanBadge status={g.planStatus} /><RsvpBadge status={g.rsvpStatus} /></span></td>
                     {perms.canBrowseAll && <td className="p-3 text-stone-600">{g.addedBy.displayName}</td>}
                   </tr>
                 ))}

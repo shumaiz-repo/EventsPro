@@ -71,6 +71,27 @@ export const FUNCTION_TYPES: FunctionTypePreset[] = [
     profile: "HOST",
   },
   {
+    key: "CONFERENCE",
+    label: "Conference / Seminar",
+    subFunctions: [{ name: "Main Event", isMain: true }],
+    categories: ["Speakers", "Delegates", "Sponsors", "Press", "Staff", "Other"],
+    profile: "HOST",
+  },
+  {
+    key: "COMPANY_EVENT",
+    label: "Company Event",
+    subFunctions: [{ name: "Main Event", isMain: true }],
+    categories: ["Employees", "Clients", "Partners", "Management", "Other"],
+    profile: "HOST",
+  },
+  {
+    key: "COMMUNITY_EVENT",
+    label: "Community / Religious / Charity Event",
+    subFunctions: [{ name: "Main Event", isMain: true }],
+    categories: ["Members", "Volunteers", "Donors", "Officials", "Public", "Other"],
+    profile: "HOST",
+  },
+  {
     key: "OTHER",
     label: "Other",
     subFunctions: [{ name: "Main Event", isMain: true }],
@@ -97,14 +118,6 @@ export const DEFAULT_LOCATIONS = [
   "Doha",
   "Other",
 ];
-
-export const DEFAULT_ENTITLEMENT = {
-  maxApprovedMembers: 50,
-  maxSubFunctions: 10,
-  canExportCsv: true,
-  canSendInvites: false,
-  canBuildCards: false,
-};
 
 /** Case-insensitive, whitespace-collapsed key used to dedupe category names. */
 export function categoryKey(name: string): string {

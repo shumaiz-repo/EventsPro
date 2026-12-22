@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BarChart3, CalendarPlus, ChevronRight, CopyCheck, LogOut, MapPin, Plus, Users } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { listFunctionsForUser } from "@/lib/services/functions";
+import { canCreateFunctions, listFunctionsForUser } from "@/lib/services/functions";
 import { signOutAction } from "./actions";
 import { Logo, LogoMark } from "@/components/Logo";
 import { SignInPanel } from "@/components/SignInPanel";
@@ -61,7 +61,7 @@ export default async function Home() {
     );
   }
 
-  const functions = await listFunctionsForUser(user);
+  const [functions, { allowed: canCreate }] = await Promise.all([listFunctionsForUser(user), canCreateFunctions(user)]);
 
   return (
     <>
@@ -82,11 +82,14 @@ export default async function Home() {
       <main className="mx-auto max-w-4xl px-4 py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight">Your functions</h1>
-          {user.isSuperAdmin && functions.length > 0 && (
-            <LinkButton href="/functions/new">
-              <Plus className="size-4" /> Create function
-            </LinkButton>
-          )}
+          <div className="flex gap-2">
+            {user.isSuperAdmin && <LinkButton href="/site" variant="secondary">Site and plans</LinkButton>}
+            {canCreate && functions.length > 0 && (
+              <LinkButton href="/functions/new">
+                <Plus className="size-4" /> Create function
+              </LinkButton>
+            )}
+          </div>
         </div>
 
         {functions.length === 0 ? (
@@ -94,11 +97,11 @@ export default async function Home() {
             <CalendarPlus className="size-10 text-brand-600" />
             <h2 className="mt-4 text-lg font-semibold">No functions yet</h2>
             <p className="mt-1 max-w-sm text-stone-600">
-              {user.isSuperAdmin
+              {canCreate
                 ? "Create one, then share an invite link with the people helping you."
                 : "Ask the organiser for an invite link to join theirs."}
             </p>
-            {user.isSuperAdmin && (
+            {canCreate && (
               <LinkButton href="/functions/new" className="mt-6">
                 <Plus className="size-4" /> Create function
               </LinkButton>

@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
 import { normalizePhone } from "../phone";
+import { assertCanAddGuests } from "../entitlements";
 import { categoryKey, cleanName } from "../presets";
 import { parseCsv, toCsv } from "../csv";
 import type { BulkRow } from "@/lib/validation";
@@ -407,6 +408,8 @@ export async function commitImport(access: Access, fileName: string, rows: strin
   const skipped = resolved.filter((r) => r.status === "DUPLICATE" && !addAnyway.has(r.rowNumber));
   const failed = resolved.filter((r) => r.status === "ERROR");
   const functionId = access.fn.id;
+
+  await assertCanAddGuests(prisma, functionId, toAdd.length);
 
   const ids = new Map(toAdd.map((r) => [r.rowNumber, randomUUID()]));
   await prisma.$transaction(
