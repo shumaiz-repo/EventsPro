@@ -79,6 +79,7 @@ export const functionUpdateSchema = z.object({
   kidPlateFactor: z.coerce.number().min(0).max(1).optional(),
   foodBufferPct: z.coerce.number().int().min(0).max(100).optional(),
   isListFinalized: z.boolean().optional(),
+  aiEnabled: z.boolean().optional(),
 });
 
 export const profileUpdateSchema = profileSchema.extend({
@@ -134,6 +135,8 @@ export const guestUpdateSchema = guestCreateSchema
   .partial()
   .extend({
     planStatus: z.enum(PLAN_STATUSES).optional(),
+    // Blank is allowed because quick add can save a guest without a number (see updateGuest).
+    phone: z.union([z.literal(""), reqText(5, 40, "Phone number")]).optional(),
     // No default here: zod 4 applies defaults even to optional fields, so an edit that
     // leaves the headcount out would reset it to 1.
     expectedHeadcount: z.coerce.number().int().min(1, "At least 1").max(50).optional(),
@@ -143,6 +146,58 @@ export const guestVerifySchema = z.object({
   guestIds: z.array(z.string()).min(1).max(2000),
   planStatus: z.enum(PLAN_STATUSES),
 });
+
+// ---------- Quick add ----------
+
+export const MAX_BULK_ROWS = 500;
+
+/** Kept as typed, so a bad count marks its own row instead of failing the whole list. */
+const bulkCount = z.union([z.string().max(10), z.number()]).nullable().optional();
+
+export const bulkRowSchema = z.object({
+  name: z.string().max(300),
+  phone: z.string().max(60),
+  category: z.string().max(100).default(""),
+  location: z.string().max(100).default(""),
+  subFunctionIds: z.array(z.string()).max(50),
+  headcount: bulkCount,
+  gents: bulkCount,
+  ladies: bulkCount,
+  kids: bulkCount,
+  notes: z.string().max(500).default(""),
+  /** Save this guest although there is no phone number. */
+  noPhone: z.boolean().default(false),
+  /** Save this guest although it looks like a duplicate. */
+  addAnyway: z.boolean().default(false),
+  /** "Add yourself" requests this row answers. */
+  requestIds: z.array(z.string()).max(50).default([]),
+});
+export type BulkRow = z.infer<typeof bulkRowSchema>;
+
+export const bulkSchema = z.object({
+  rows: z.array(bulkRowSchema).min(1, "Add at least one guest").max(MAX_BULK_ROWS, `Add up to ${MAX_BULK_ROWS} at a time`),
+  source: z.enum(["CONTACTS", "CONTACTS_FILE", "PASTE", "REQUESTS", "ASSISTANT"]).default("PASTE"),
+});
+
+export const selfAddLinkSchema = z.object({
+  label: optText(80),
+  subFunctionIds: z.array(z.string()).min(1, "Choose at least one sub-function").max(50),
+  categoryId: optId,
+  expiresAt: z.preprocess(blankToNull, z.coerce.date().nullable().optional()),
+});
+
+export const selfAddSchema = z.object({
+  name: reqText(2, 120, "Name"),
+  phone: reqText(5, 40, "Phone number"),
+  locationId: optId,
+  headcount: z.coerce.number().int().min(1, "At least 1").max(50).default(1),
+  gentsCount: optCount,
+  ladiesCount: optCount,
+  kidsCount: optCount,
+  notes: optText(300),
+});
+
+export const requestDismissSchema = z.object({ ids: z.array(z.string()).min(1).max(MAX_BULK_ROWS) });
 
 // ---------- Invites and members ----------
 

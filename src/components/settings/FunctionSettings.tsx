@@ -22,14 +22,17 @@ interface Fn {
   kidPlateFactor: number;
   foodBufferPct: number;
   isListFinalized: boolean;
+  aiEnabled: boolean;
   typeLabel: string;
 }
 
 export function FunctionSettings({
   fn,
   entitlement,
+  aiConfigured,
 }: {
   fn: Fn;
+  aiConfigured: boolean;
   entitlement: { maxApprovedMembers: number; maxSubFunctions: number; canExportCsv: boolean; canSendInvites: boolean; canBuildCards: boolean; approvedCount: number };
 }) {
   const router = useRouter();
@@ -98,6 +101,21 @@ export function FunctionSettings({
           <Button type="submit" disabled={pending}>Save settings</Button>
         </Card>
       </form>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-xl">
+            <h2 className="font-semibold">Assistant: {fn.aiEnabled ? "On" : "Off"}</h2>
+            <p className="text-sm text-stone-600">
+              Adds guests from a typed message, a pasted list or a screenshot. Names and numbers sent to it go to an AI service (Anthropic), and each message costs a little.
+            </p>
+            {!aiConfigured && <p className="mt-1 text-sm text-amber-800">It also needs an API key on the server before it works. The README explains how.</p>}
+          </div>
+          <Button variant={fn.aiEnabled ? "secondary" : "primary"} disabled={pending} onClick={() => void save({ aiEnabled: !fn.aiEnabled }, fn.aiEnabled ? "Assistant turned off" : "Assistant turned on")}>
+            {fn.aiEnabled ? "Turn off" : "Turn on"}
+          </Button>
+        </div>
+      </Card>
 
       <Card>
         <h2 className="font-semibold">Plan limits</h2>

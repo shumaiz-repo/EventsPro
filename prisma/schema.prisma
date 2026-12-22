@@ -29,6 +29,12 @@ enum PlanStatus {
   EXCLUDED
 }
 
+enum RequestStatus {
+  PENDING
+  APPROVED
+  DISMISSED
+}
+
 enum InviteStatus {
   NOT_STARTED
 }
@@ -115,6 +121,7 @@ model EventFunction {
   kidPlateFactor     Float    @default(0.5)
   foodBufferPct      Int      @default(10)
   isListFinalized    Boolean  @default(false)
+  aiEnabled          Boolean  @default(false) // names and numbers typed to the assistant leave the app
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -129,6 +136,9 @@ model EventFunction {
   locations    Location[]
   guests       Guest[]
   importBatches ImportBatch[]
+  selfAddLinks  SelfAddLink[]
+  guestRequests GuestRequest[]
+  aiUsage       AiUsage[]
 
   @@map("Function")
 }
@@ -320,6 +330,63 @@ model GuestSubFunction {
 
   @@unique([guestId, subFunctionId])
   @@index([functionId, subFunctionId])
+}
+
+/// A public "add yourself" form, shared in a WhatsApp group. Nobody signs in to use it.
+model SelfAddLink {
+  id                    String         @id @default(cuid())
+  functionId            String
+  token                 String         @unique
+  label                 String?
+  subFunctionIds        String[]
+  categoryId            String?
+  expiresAt             DateTime?
+  closedAt              DateTime?
+  createdByMembershipId String
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  function              EventFunction  @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  requests              GuestRequest[]
+
+  @@index([functionId])
+}
+
+/// What a family sent through a SelfAddLink. It becomes a Guest only when a manager approves it.
+model GuestRequest {
+  id          String        @id @default(cuid())
+  functionId  String
+  linkId      String
+  name        String
+  phoneRaw    String
+  locationId  String?
+  headcount   Int           @default(1)
+  gentsCount  Int?
+  ladiesCount Int?
+  kidsCount   Int?
+  notes       String?
+  status      RequestStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  function    EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  link        SelfAddLink   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([functionId, status])
+  @@index([linkId, createdAt])
+}
+
+/// One row per assistant request, used for the monthly spending limit. Holds no message text.
+model AiUsage {
+  id           String        @id @default(cuid())
+  functionId   String
+  membershipId String
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  costUsd      Float
+  createdAt    DateTime      @default(now())
+  function     EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
 }
 
 model ImportBatch {

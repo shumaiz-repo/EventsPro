@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { getEntitlement } from "@/lib/entitlements";
 import { approvedPageAccess } from "@/lib/page-access";
 import { filtersFrom, listGuests } from "@/lib/services/guests";
+import { countWaiting } from "@/lib/services/requests";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
 import { GuestListView } from "@/components/GuestListView";
 
@@ -18,7 +19,7 @@ export default async function GuestsPage({
   const access = await approvedPageAccess(functionId);
   if (!access) return null;
   const filters = filtersFrom(await searchParams);
-  const [guests, subFunctions, categories, locations, ent, members] = await Promise.all([
+  const [guests, subFunctions, categories, locations, ent, members, waiting] = await Promise.all([
     listGuests(access, filters),
     listSubFunctions(access),
     listCategories(access),
@@ -27,6 +28,7 @@ export default async function GuestsPage({
     access.perms.canBrowseAll
       ? prisma.membership.findMany({ where: { functionId, status: { not: "PENDING" } }, select: { id: true, displayName: true }, orderBy: { displayName: "asc" } })
       : Promise.resolve([]),
+    countWaiting(access),
   ]);
 
   return (
@@ -38,6 +40,7 @@ export default async function GuestsPage({
       categories={categories.map((c) => ({ id: c.id, name: c.name }))}
       locations={locations.map((l) => ({ id: l.id, name: l.name }))}
       members={members}
+      waiting={waiting}
       perms={access.perms}
       canExport={access.perms.isManager && ent.canExportCsv}
     />

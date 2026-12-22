@@ -26,6 +26,7 @@ export function GuestListView({
   categories,
   locations,
   members,
+  waiting,
   perms,
   canExport,
 }: {
@@ -36,6 +37,8 @@ export function GuestListView({
   categories: Opt[];
   locations: Opt[];
   members: { id: string; displayName: string }[];
+  /** Families that filled in the "add yourself" form and need approving. */
+  waiting: number;
   perms: Perms;
   canExport: boolean;
 }) {
@@ -125,6 +128,13 @@ export function GuestListView({
         ))}
       </dl>
 
+      {waiting > 0 && (
+        <Link href={`/f/${functionId}/add/requests`} className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
+          <span>{waiting === 1 ? "1 family is" : `${waiting} families are`} waiting to be added</span>
+          <span className="underline">Review</span>
+        </Link>
+      )}
+
       {(perms.canSearchName || perms.canSearchPhone) && !perms.canBrowseAll && <FindExisting functionId={functionId} perms={perms} />}
 
       <Card className="no-print space-y-3 p-3">
@@ -205,6 +215,7 @@ export function GuestListView({
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {g.subFunctions.map((s) => <Badge key={s.id} tone="blue">{s.name}</Badge>)}
                       {g.possibleDuplicateOfId && <Badge tone="amber"><Copy className="size-3" /> Possible duplicate</Badge>}
+                      {!g.phone && <Badge>No number</Badge>}
                     </div>
                     {perms.canBrowseAll && <div className="mt-1 text-xs text-stone-500">Added by {g.addedBy.displayName}</div>}
                   </Link>
@@ -245,7 +256,7 @@ export function GuestListView({
                       <Link className="hover:underline" href={`/f/${functionId}/guests/${g.id}`}>{g.name}</Link>
                       {g.possibleDuplicateOfId && <Badge tone="amber" className="ml-2">Possible duplicate</Badge>}
                     </td>
-                    <td className="whitespace-nowrap p-3 text-stone-600">{g.phone}</td>
+                    <td className="whitespace-nowrap p-3 text-stone-600">{g.phone || "No number"}</td>
                     <td className="p-3">{g.category?.name ?? "—"}</td>
                     <td className="p-3">{g.location?.name ?? "—"}</td>
                     <td className="p-3 text-stone-600">{g.subFunctions.map((s) => s.name).join(", ")}</td>

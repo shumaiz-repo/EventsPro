@@ -264,6 +264,8 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
 
   const update: Prisma.GuestUncheckedUpdateInput = {};
   if (fields.name) update.name = fields.name.replace(/\s+/g, " ");
+  // A guest saved without a number can stay that way, but a saved number is not cleared.
+  if (fields.phone === "" && g.phoneRaw) throw errors.invalid("Phone number is required.", { field: "phone" });
   if (fields.phone) {
     const phone = normalizePhone(fields.phone, access.fn.defaultCountryCode);
     if (!phone.valid) throw errors.invalid("Enter a valid phone number.", { field: "phone" });

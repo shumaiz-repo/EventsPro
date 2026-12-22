@@ -1,7 +1,7 @@
-import Link from "next/link";
-import { Upload } from "lucide-react";
 import { approvedPageAccess } from "@/lib/page-access";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
+import { countWaiting } from "@/lib/services/requests";
+import { AddOptions } from "@/components/AddOptions";
 import { GuestForm } from "@/components/GuestForm";
 import { PageTitle } from "@/components/ui";
 
@@ -12,20 +12,13 @@ export default async function AddGuestPage({ params }: { params: Promise<{ funct
   const { functionId } = await params;
   const access = await approvedPageAccess(functionId);
   if (!access) return null;
-  const [subFunctions, categories, locations] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access)]);
+  const [subFunctions, categories, locations, waiting] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access), countWaiting(access)]);
   const blocked = access.fn.isListFinalized && access.membership.role === "CONTRIBUTOR" ? "The list is finalized. Ask the organiser." : null;
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageTitle
-        action={
-          <Link href={`/f/${functionId}/import`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-700">
-            <Upload className="size-4" /> Import a list
-          </Link>
-        }
-      >
-        Add guest
-      </PageTitle>
+      <PageTitle>Add guest</PageTitle>
+      {!blocked && <AddOptions functionId={functionId} isManager={access.perms.isManager} waiting={waiting} />}
       <GuestForm
         functionId={functionId}
         defaultCountryCode={access.fn.defaultCountryCode}

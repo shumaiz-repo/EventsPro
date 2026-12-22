@@ -52,6 +52,7 @@ export function GuestForm(props: Props) {
   const { functionId, guest, subFunctions } = props;
   const router = useRouter();
   const editing = !!guest;
+  const phoneRequired = !(editing && !guest.phone); // quick add can save a guest without a number
   const readOnly = editing && !guest.canEdit;
   const mainId = subFunctions.find((s) => s.isMain)?.id ?? subFunctions[0]?.id;
 
@@ -189,10 +190,10 @@ export function GuestForm(props: Props) {
         </Field>
         <Field
           label="Phone number"
-          required
+          required={phoneRequired}
           hint={phoneHint(phone, phoneInfo, props.defaultCountryCode)}
         >
-          <input className={inputCls} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required disabled={readOnly} autoComplete="off" />
+          <input className={inputCls} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required={phoneRequired} disabled={readOnly} autoComplete="off" />
         </Field>
 
         <div>

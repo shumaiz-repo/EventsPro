@@ -18,6 +18,7 @@ coverage/
 # Guest lists and database dumps hold people's names and phone numbers
 *.dump
 *.xlsx
+*.vcf
 /exports/
 
 # Deployment

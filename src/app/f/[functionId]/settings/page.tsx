@@ -50,10 +50,11 @@ export default async function SettingsPage({
         fn={{
           id: fn.id, name: fn.name, eventDate: fn.eventDate.toISOString().slice(0, 10), venueName: fn.venueName, venueCity: fn.venueCity,
           hostName: fn.hostName, hostPhone: fn.hostPhone ?? "", notes: fn.notes ?? "", defaultCountryCode: fn.defaultCountryCode,
-          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized,
+          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized, aiEnabled: fn.aiEnabled,
           typeLabel: getFunctionType(fn.type)?.label ?? fn.type,
         }}
         entitlement={{ ...ent, approvedCount: approved }}
+        aiConfigured={!!process.env.ANTHROPIC_API_KEY?.trim()}
       />
     );
   } else if (tab === "profile") {

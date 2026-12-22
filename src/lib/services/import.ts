@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { prisma } from "../db";
 import { ApiError, errors } from "../http";
-import { assertContributorCanWrite, type Access } from "../access";
+import { assertContributorCanWrite, requireManager, type Access } from "../access";
 import { normalizePhone } from "../phone";
 import { categoryKey, cleanName } from "../presets";
 import { parseCsv, toCsv } from "../csv";
+import type { BulkRow } from "@/lib/validation";
 import { computeHeadcount, guestInclude, minimalCard, type MinimalCard } from "./guests";
 
 export const TEMPLATE_HEADERS = [
@@ -161,7 +162,8 @@ export interface PreviewRow {
 
 interface ResolvedRow extends PreviewRow {
   raw: string[];
-  matchKey: string;
+  matchKey: string; // "" when the guest has no number
+  dupKey: string;
   e164: string;
   subFunctionIds: string[];
   categoryId: string | null;
@@ -175,7 +177,11 @@ function parseCount(v: string | undefined): number | null | "bad" {
   return Number(s);
 }
 
-async function resolveRows(access: Access, rows: string[][]): Promise<{ header: string[]; rows: ResolvedRow[] }> {
+/** A case-insensitive "equals" runs as ILIKE, where % and _ would match anything. */
+const likeText = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+
+/** `bulk` holds what the review screen knows beyond the text columns, one entry per data row. */
+async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): Promise<{ header: string[]; rows: ResolvedRow[] }> {
   if (rows.length === 0) throw errors.invalid("The file is empty.");
   const header = rows[0];
   const colOf: Partial<Record<Field, number>> = {};
@@ -195,6 +201,7 @@ async function resolveRows(access: Access, rows: string[][]): Promise<{ header: 
     prisma.category.findMany({ where: { functionId } }),
     prisma.location.findMany({ where: { functionId } }),
   ]);
+  const sfById = new Map(subFunctions.map((s) => [s.id, s]));
   const sfByName = new Map(subFunctions.map((s) => [s.name.trim().toLowerCase(), s]));
   const main = subFunctions.find((s) => s.isMain) ?? subFunctions[0];
   const catByKey = new Map(categories.map((c) => [c.nameKey, c]));
@@ -212,13 +219,26 @@ async function resolveRows(access: Access, rows: string[][]): Promise<{ header: 
 
     const phoneRaw = get("phone");
     const phone = normalizePhone(phoneRaw, access.fn.defaultCountryCode);
-    if (!phoneRaw) err("phone", "Phone is required.");
+    const noPhone = !phoneRaw && !!bulk?.[idx].noPhone;
+    if (noPhone) {
+      /* chosen on the review screen */
+    } else if (!phoneRaw) err("phone", "Phone is required.");
     else if (!phone.valid) err("phone", "Not a valid phone number.");
 
     const invitedNames = get("invitedTo").split(/[;,\n]/).map((s) => s.trim()).filter(Boolean);
     const subFunctionIds: string[] = [];
     const invitedTo: string[] = [];
-    if (!invitedNames.length && main) {
+    if (bulk) {
+      for (const id of new Set(bulk[idx].subFunctionIds)) {
+        const sf = sfById.get(id);
+        if (!sf) err("invitedTo", "Unknown sub-function.");
+        else {
+          subFunctionIds.push(sf.id);
+          invitedTo.push(sf.name);
+        }
+      }
+      if (!bulk[idx].subFunctionIds.length) err("invitedTo", "Choose at least one sub-function.");
+    } else if (!invitedNames.length && main) {
       subFunctionIds.push(main.id);
       invitedTo.push(main.name);
     }
@@ -259,8 +279,9 @@ async function resolveRows(access: Access, rows: string[][]): Promise<{ header: 
       raw,
       name,
       phone: phoneRaw,
-      matchKey: phone.matchKey,
-      e164: phone.e164,
+      matchKey: noPhone ? "" : phone.matchKey,
+      dupKey: noPhone ? `name:${name.toLowerCase()}` : phone.matchKey,
+      e164: noPhone ? "" : phone.e164,
       category: cat?.name ?? (catName || null),
       newCategory: !!catName && !cat,
       categoryId: cat?.id ?? null,
@@ -279,7 +300,10 @@ async function resolveRows(access: Access, rows: string[][]): Promise<{ header: 
   });
 
   // Duplicates against the database, then against earlier rows in the same file.
-  const keys = [...new Set(resolved.filter((r) => r.status !== "ERROR").map((r) => r.matchKey))];
+  // Guests without a number are compared by name instead.
+  const valid = resolved.filter((r) => r.status !== "ERROR");
+  const keys = [...new Set(valid.filter((r) => r.matchKey).map((r) => r.matchKey))];
+  const names = [...new Set(valid.filter((r) => !r.matchKey).map((r) => r.name))];
   const existing = keys.length
     ? await prisma.guest.findMany({
         where: { functionId, deletedAt: null, phoneMatchKey: { in: keys } },
@@ -287,24 +311,41 @@ async function resolveRows(access: Access, rows: string[][]): Promise<{ header: 
         orderBy: { createdAt: "asc" },
       })
     : [];
+  // Someone who may not search by name only learns about names they added themselves.
+  const sameName = names.length
+    ? await prisma.guest.findMany({
+        where: {
+          functionId,
+          deletedAt: null,
+          OR: names.map((n) => ({ name: { equals: likeText(n), mode: "insensitive" as const } })),
+          ...(access.perms.canBrowseAll || access.perms.canSearchName ? {} : { addedByMembershipId: access.membership.id }),
+        },
+        include: guestInclude,
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
   const existingByKey = new Map<string, (typeof existing)[number]>();
   for (const g of existing) if (!existingByKey.has(g.phoneMatchKey)) existingByKey.set(g.phoneMatchKey, g);
+  for (const g of sameName) {
+    const key = `name:${g.name.toLowerCase()}`;
+    if (!existingByKey.has(key)) existingByKey.set(key, g);
+  }
   const firstRowByKey = new Map<string, number>();
   for (const r of resolved) {
     if (r.status === "ERROR") continue;
-    const dbMatch = existingByKey.get(r.matchKey);
+    const dbMatch = existingByKey.get(r.dupKey);
     if (dbMatch) {
       r.status = "DUPLICATE";
       r.duplicateOf = minimalCard(dbMatch);
-    } else if (firstRowByKey.has(r.matchKey)) {
+    } else if (firstRowByKey.has(r.dupKey)) {
       r.status = "DUPLICATE";
-      r.duplicateOfRow = firstRowByKey.get(r.matchKey)!;
-    } else firstRowByKey.set(r.matchKey, r.rowNumber);
+      r.duplicateOfRow = firstRowByKey.get(r.dupKey)!;
+    } else firstRowByKey.set(r.dupKey, r.rowNumber);
   }
   return { header, rows: resolved };
 }
 
-function publicRow({ raw: _raw, matchKey: _m, e164: _e, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
+function publicRow({ raw: _raw, matchKey: _m, dupKey: _d, e164: _e, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
   return rest;
 }
 
@@ -327,10 +368,40 @@ export interface CommitOptions {
   addAnywayRows?: number[];
 }
 
-/** Re-checks every row on the server, then saves the chosen rows in one transaction. */
-export async function commitImport(access: Access, fileName: string, rows: string[][], options: CommitOptions = {}) {
+const BULK_SOURCE = {
+  CONTACTS: "Phone contacts",
+  CONTACTS_FILE: "Contacts file",
+  PASTE: "Pasted list",
+  REQUESTS: "Added themselves",
+  ASSISTANT: "Assistant",
+} as const;
+
+/** Review-screen rows in the same shape as a spreadsheet, so both go through the same checks. */
+function bulkToRows(bulk: BulkRow[]): string[][] {
+  const n = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  return [
+    [...TEMPLATE_HEADERS],
+    ...bulk.map((r) => [r.name, r.phone, r.category, r.location, "", n(r.headcount), n(r.gents), n(r.ladies), n(r.kids), r.notes]),
+  ];
+}
+
+export async function checkBulk(access: Access, bulk: BulkRow[]) {
   assertContributorCanWrite(access);
-  const { header, rows: resolved } = await resolveRows(access, rows);
+  const { rows } = await resolveRows(access, bulkToRows(bulk), bulk);
+  return { rows: rows.map(publicRow) };
+}
+
+export async function commitBulk(access: Access, bulk: BulkRow[], source: keyof typeof BULK_SOURCE) {
+  // Only managers see the requests, so only they can turn one into a guest.
+  if (bulk.some((r) => r.requestIds.length)) requireManager(access);
+  const addAnywayRows = bulk.flatMap((r, i) => (r.addAnyway ? [i + 2] : []));
+  return commitImport(access, BULK_SOURCE[source], bulkToRows(bulk), { addAnywayRows }, bulk);
+}
+
+/** Re-checks every row on the server, then saves the chosen rows in one transaction. */
+export async function commitImport(access: Access, fileName: string, rows: string[][], options: CommitOptions = {}, bulk?: BulkRow[]) {
+  assertContributorCanWrite(access);
+  const { header, rows: resolved } = await resolveRows(access, rows, bulk);
   const addAnyway = new Set(options.addAnywayRows ?? []);
   const toAdd = resolved.filter((r) => r.status === "READY" || (r.status === "DUPLICATE" && addAnyway.has(r.rowNumber)));
   const skipped = resolved.filter((r) => r.status === "DUPLICATE" && !addAnyway.has(r.rowNumber));
@@ -365,9 +436,19 @@ export async function commitImport(access: Access, fileName: string, rows: strin
         },
       });
       if (!toAdd.length) return;
+      const requestIds = bulk ? [...new Set(toAdd.flatMap((r) => bulk[r.rowNumber - 2].requestIds))] : [];
+      if (requestIds.length) {
+        const done = await tx.guestRequest.updateMany({
+          where: { functionId, status: "PENDING", id: { in: requestIds } },
+          data: { status: "APPROVED" },
+        });
+        if (done.count !== requestIds.length) {
+          throw new ApiError(409, "REQUESTS_CHANGED", "Someone else has already handled some of these. Reload the page to see the latest.");
+        }
+      }
       // Rows added anyway point at the guest they duplicate (in the database or earlier in the file).
       const firstIdByKey = new Map<string, string>();
-      for (const r of toAdd) if (r.status === "READY") firstIdByKey.set(r.matchKey, ids.get(r.rowNumber)!);
+      for (const r of toAdd) if (r.status === "READY") firstIdByKey.set(r.dupKey, ids.get(r.rowNumber)!);
       await tx.guest.createMany({
         data: toAdd.map((r) => ({
           id: ids.get(r.rowNumber)!,
@@ -385,7 +466,7 @@ export async function commitImport(access: Access, fileName: string, rows: strin
           notes: r.notes,
           addedByMembershipId: access.membership.id,
           importBatchId: batch.id,
-          possibleDuplicateOfId: r.status === "DUPLICATE" ? (r.duplicateOf?.id ?? firstIdByKey.get(r.matchKey) ?? null) : null,
+          possibleDuplicateOfId: r.status === "DUPLICATE" ? (r.duplicateOf?.id ?? firstIdByKey.get(r.dupKey) ?? null) : null,
         })),
       });
       await tx.guestSubFunction.createMany({
@@ -410,5 +491,5 @@ export async function commitImport(access: Access, fileName: string, rows: strin
       ])
     : null;
 
-  return { added: toAdd.length, skipped: skipped.length, errors: failed.length, errorCsv };
+  return { added: toAdd.length, skipped: skipped.length, errors: failed.length, errorCsv, addedRows: toAdd.map((r) => r.rowNumber) };
 }

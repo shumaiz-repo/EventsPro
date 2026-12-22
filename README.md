@@ -9,6 +9,10 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **Event setup:** pick a type of event and get matching sub-functions and guest categories. Wedding card details are optional.
 - **Shared guest list:** invite helpers with a link, approve them, and choose what each one can see.
 - **Duplicate check:** numbers are compared without their country code or formatting, so `+971 50 000 0001` and `050 000 0001` match.
+- **Add from your phone:** pick people from your contacts (Chrome on Android), choose from an exported contacts file, or paste a list from WhatsApp.
+- **Add-yourself link:** share a link in a group. Families fill in their own details, and a manager approves them.
+- **Assistant (optional):** type, paste or send a screenshot, and it prepares the list and asks about what is missing.
+- **One review screen:** all of these end in the same list, where you fix details, join a family and see who is already invited before saving.
 - **Bulk import:** download an Excel or CSV template, upload it, and review every row before anything is saved.
 - **Event report:** gents, ladies, kids and estimated plates for each sub-function. Print it or export it as CSV.
 - **List lock:** finalize the list so helpers can no longer change it.
@@ -62,6 +66,18 @@ Stop it with `docker compose down`. Adding `-v` also deletes the local database.
 
 As the admin, create a link in Settings → Invite links. Open the link in a private window and sign in there with any other email.
 
+### Adding guests from a phone
+
+The browser only allows the "Phone contacts" button on Android, in Chrome or Samsung Internet, and only when the site uses `https`. It is hidden everywhere else. iPhones can use a contacts file or a pasted list.
+
+### Turning on the assistant
+
+1. Create an API key in the [Claude Console](https://platform.claude.com). API use is paid.
+2. Put it in `.env` as `ANTHROPIC_API_KEY`, then run `docker compose up -d --force-recreate app`.
+3. In the event's Settings, turn the assistant on. It is off for every event until you do.
+
+The default model, Claude Opus 5.6, needs 30-day data retention at Anthropic. If a safety filter stops a request by mistake, the API may answer it with another Claude model.
+
 ## Environment variables
 
 | Variable | What it does |
@@ -71,6 +87,9 @@ As the admin, create a link in Settings → Invite links. Open the link in a pri
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in client. Not needed when you use the dev login. |
 | `AUTH_URL` | Address of the site. Invite links are built from it. |
 | `SUPER_ADMIN_EMAIL` | The account that can create events and change settings. |
+| `ANTHROPIC_API_KEY` | Optional. Key for the assistant. |
+| `AI_MODEL` | Optional. Claude model for the assistant. The default is `claude-opus-5-6`. |
+| `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the assistant across the site. The default is 5. |
 | `SEED_DEMO` | `true` lets `db:seed` create "Demo Wedding" with 10 made-up households. |
 | `AUTH_DEV_LOGIN` | `true` allows signing in with only an email. It is ignored in production builds. |
 
@@ -93,7 +112,7 @@ Stop the dev server before `npm run build`, because both write to `.next`.
 
 1. Create a PostgreSQL database on [Neon](https://neon.tech) and copy its connection string.
 2. In Google Cloud Console, create an OAuth client of type "Web application". Add the redirect address `https://your-domain.com/api/auth/callback/google`.
-3. Import the repository in [Vercel](https://vercel.com). Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_URL` and `SUPER_ADMIN_EMAIL`. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`.
+3. Import the repository in [Vercel](https://vercel.com). Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_URL` and `SUPER_ADMIN_EMAIL`. Add `ANTHROPIC_API_KEY` if you want the assistant. Leave out `SEED_DEMO` and `AUTH_DEV_LOGIN`.
 4. Set the build command to `npx prisma migrate deploy && npm run build`.
 5. Add your domain in Vercel, then sign in with the Super Admin's Google account.
 
@@ -106,13 +125,17 @@ prisma/            Database schema, migrations and demo data
 src/app/           Pages and API routes
 src/components/    Forms, lists and other interface parts
 src/lib/           Access rules, phone matching, validation
-src/lib/services/  Guests, import, report, members and settings
-tests/             API and phone number tests
+src/lib/services/  Guests, import, requests, assistant, report, members and settings
+tests/             API, contact reading and phone number tests
 ```
 
 ## Privacy
 
-Guest lists hold people's names and phone numbers. Don't commit `.env`, exported lists or database dumps. `.gitignore` already leaves out `.env`, `.xlsx` files and dumps, but not CSV exports.
+Guest lists hold people's names and phone numbers. Don't commit `.env`, exported lists or database dumps. `.gitignore` already leaves out `.env`, `.xlsx` and `.vcf` files and dumps, but not CSV exports.
+
+- **Contacts:** the app never receives a whole address book. A contacts file is read in the browser, and only the people you tick are sent.
+- **Add-yourself links:** the public form shows the event's name, host, date, city and list of places. It never shows guests or says whether a number is already invited.
+- **Assistant:** messages, pictures and the unsaved draft list go to Anthropic. Saved guests are not sent. EventsPro stores the cost of each request, not its text.
 
 ## License
 
