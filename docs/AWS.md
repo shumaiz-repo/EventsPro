@@ -4,7 +4,7 @@ One EC2 server runs everything: the app, the PostgreSQL database, `https` and a 
 
 This suits a first launch. The site is offline for a moment during updates, and for longer if the server fails.
 
-The examples use `events.example.com` for the site and `xyzmarriage.example.com` for an event.
+The examples use `events.example.com` for the site. All events and guest links live under that one address.
 
 ## 1. AWS account
 
@@ -31,14 +31,13 @@ Then give the server an address that does not change: **Elastic IPs → Allocate
 
 ## 3. Domain
 
-At your DNS provider, add two records that point to the Elastic IP. In Cloudflare, set both to **DNS only** (grey cloud).
+At your DNS provider, add one record that points to the Elastic IP. In Cloudflare, set it to **DNS only** (grey cloud).
 
 | Type | Name | Value |
 |---|---|---|
 | A | `events` | Elastic IP |
-| A | `*` | Elastic IP |
 
-Names that already have their own record, such as `www`, are not affected by `*`. Leave the MX and TXT records alone, because email uses them.
+Leave all other records alone, especially MX and TXT, because email uses them.
 
 ## 4. Google sign-in
 
@@ -58,7 +57,7 @@ cd EventsPro
 sudo bash deploy/setup.sh
 ```
 
-It asks for the site address, the domain for event names, your Google address, and the Google client ID and secret. It makes the other keys itself, creates the database tables and starts everything. The answers stay on the server in `deploy/.env`.
+It asks for the site address, your Google address, and the Google client ID and secret. It makes the other keys itself, creates the database tables and starts everything. The answers stay on the server in `deploy/.env`.
 
 Open the site and sign in with the Google address you gave. The first visit can take a few seconds while the certificate is made.
 
@@ -99,7 +98,9 @@ Run these in `~/EventsPro/deploy`:
 | `https` does not work | `sudo docker compose logs caddy --tail 50`, and check the DNS records |
 | Changed `deploy/.env` | `sudo docker compose up -d` |
 
-Let's Encrypt gives a domain 50 new certificates a week, so at most about 50 new event names can start in one week.
+## Optional: a web address for each event
+
+Events can also have their own address, such as `xyzmarriage.example.com`. Add a DNS record of type A with the name `*` and the Elastic IP, set `ROOT_DOMAIN='example.com'` in `deploy/.env`, and run `sudo docker compose up -d` in `deploy`. Let's Encrypt gives a domain 50 new certificates a week, so at most about 50 new event names can start in one week.
 
 ## Costs
 

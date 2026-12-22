@@ -44,14 +44,12 @@ if [ ! -f .env ]; then
   echo "Answer these questions. They are saved only on this server, in deploy/.env."
   ask MAIN_HOST "Address of the site, such as events.example.com"
   MAIN_HOST="${MAIN_HOST#http*://}"; MAIN_HOST="${MAIN_HOST%%/*}"
-  ask ROOT_DOMAIN "Domain for event names, such as example.com"
   ask SUPER_ADMIN_EMAIL "Your Google email address"
   ask AUTH_GOOGLE_ID "Google client ID"
   ask AUTH_GOOGLE_SECRET "Google client secret (nothing shows while you paste)" secret
   umask 077
   cat > .env.new <<EOF
 MAIN_HOST='$MAIN_HOST'
-ROOT_DOMAIN='$ROOT_DOMAIN'
 SUPER_ADMIN_EMAIL='$SUPER_ADMIN_EMAIL'
 AUTH_GOOGLE_ID='$AUTH_GOOGLE_ID'
 AUTH_GOOGLE_SECRET='$AUTH_GOOGLE_SECRET'
@@ -59,6 +57,8 @@ AUTH_GOOGLE_SECRET='$AUTH_GOOGLE_SECRET'
 DB_PASSWORD='$(openssl rand -hex 24)'
 AUTH_SECRET='$(openssl rand -hex 32)'
 DATA_KEY='$(openssl rand -hex 32)'
+# Optional: the domain for event names, see docs/AWS.md
+ROOT_DOMAIN=''
 # Optional assistant keys
 ANTHROPIC_API_KEY=''
 GEMINI_API_KEY=''
