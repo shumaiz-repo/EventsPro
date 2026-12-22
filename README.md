@@ -18,7 +18,7 @@ Sending invitations and designing invitation cards are not built yet. The databa
 
 ## Tech stack
 
-Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 6, PostgreSQL, Auth.js 5 and Vitest.
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 6, PostgreSQL, Auth.js 5 and Vitest.
 
 ## Run it locally
 

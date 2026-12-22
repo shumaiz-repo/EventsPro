@@ -8,7 +8,7 @@ export const optText = (max = 200) =>
 
 export const reqText = (min: number, max: number, label = "This field") =>
   z
-    .string({ required_error: `${label} is required` })
+    .string({ error: (issue) => (issue.input === undefined ? `${label} is required` : undefined) })
     .trim()
     .min(min, min <= 1 ? `${label} is required` : `${label} needs at least ${min} characters`)
     .max(max);
@@ -132,7 +132,12 @@ export const guestCreateSchema = z.object({
 
 export const guestUpdateSchema = guestCreateSchema
   .partial()
-  .extend({ planStatus: z.enum(PLAN_STATUSES).optional() });
+  .extend({
+    planStatus: z.enum(PLAN_STATUSES).optional(),
+    // No default here: zod 4 applies defaults even to optional fields, so an edit that
+    // leaves the headcount out would reset it to 1.
+    expectedHeadcount: z.coerce.number().int().min(1, "At least 1").max(50).optional(),
+  });
 
 export const guestVerifySchema = z.object({
   guestIds: z.array(z.string()).min(1).max(2000),

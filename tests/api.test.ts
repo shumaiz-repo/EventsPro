@@ -1,3 +1,5 @@
+import ExcelJS from "exceljs";
+import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { countApprovedMembers } from "@/lib/entitlements";
@@ -17,6 +19,7 @@ import * as memberRoute from "@/app/api/members/[id]/route";
 import * as meRoute from "@/app/api/me/membership/route";
 import * as reportRoute from "@/app/api/report/route";
 import * as previewRoute from "@/app/api/guests/import/preview/route";
+import * as templateRoute from "@/app/api/guests/template/route";
 import * as commitRoute from "@/app/api/guests/import/commit/route";
 import * as subFunctionsRoute from "@/app/api/sub-functions/route";
 import { ADMIN_EMAIL, WEDDING, call, makeUser, resetDb, signInAs } from "./helpers";
@@ -269,6 +272,12 @@ describe("duplicates, finalization and editing", () => {
     expect(b.json.guest).toMatchObject({ expectedHeadcount: 3, gentsCount: null, kidsCount: null });
   });
 
+  it("keeps the headcount when an edit leaves it out", async () => {
+    const g = (await addGuest(admin, { name: "Family D", phone: "9847000015", subFunctionIds: [mainId()], expectedHeadcount: 5 })).json.guest;
+    const r = await call(guestRoute.PATCH, { method: "PATCH", url: q("/x"), params: { id: g.id }, body: { planStatus: "VERIFIED" } });
+    expect(r.json.guest).toMatchObject({ planStatus: "VERIFIED", expectedHeadcount: 5 });
+  });
+
   it("only verifiers can change plan status; contributors edit only their own guests", async () => {
     const { user, membership } = await addMember("c@test.local");
     const mine = (await addGuest(user, { name: "Mine", phone: "9847000006", subFunctionIds: [mainId()] })).json.guest;
@@ -405,6 +414,24 @@ describe("bulk import", () => {
     expect(crew.category?.name).toBe("Wedding Crew");
     expect(crew.subFunctions).toHaveLength(2);
     expect(await prisma.importBatch.count({ where: { functionId: fnId } })).toBe(1);
+  });
+
+  it("reads back a filled-in copy of the Excel template", async () => {
+    signInAs(admin);
+    const res = await templateRoute.GET(new NextRequest(`http://localhost${q("/api/guests/template?format=xlsx")}`), { params: Promise.resolve({}) });
+    expect(res.status).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await res.arrayBuffer());
+    const row = wb.getWorksheet("Guests")!.getRow(2);
+    row.values = ["Excel Family", "+971 50 333 4444", "Friends", "Dubai", "Nikah", null, 2, 3, 1, "Vegetarian"];
+    row.commit();
+    const f = new FormData();
+    f.set("file", new File([await wb.xlsx.writeBuffer()], "guests.xlsx"));
+    const c = await call(commitRoute.POST, { method: "POST", url: q("/x"), form: f });
+    expect(c.json).toMatchObject({ added: 1, skipped: 0, errors: 0 });
+    const g = await prisma.guest.findFirstOrThrow({ where: { name: "Excel Family" }, include: { category: true, location: true, subFunctions: true } });
+    expect(g).toMatchObject({ phoneE164: "+971503334444", expectedHeadcount: 6, notes: "Vegetarian", category: { name: "Friends" }, location: { name: "Dubai" } });
+    expect(g.subFunctions.map((s) => s.subFunctionId)).toEqual([nikahId()]);
   });
 
   it("is blocked for contributors once finalized", async () => {
