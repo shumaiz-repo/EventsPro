@@ -44,7 +44,24 @@ services:
       db:
         condition: service_healthy
 
+  # The AWS command tool, only started when asked: docker compose run --rm aws --version
+  aws:
+    build:
+      context: docker
+      dockerfile: aws.Dockerfile
+    image: eventspro-aws
+    profiles: ["tools"]
+    environment:
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      AWS_AMPLIFY_TELEMETRY: "0"
+      AWS_PAGER: ""
+      AWS_AMPLIFY_PG_DUMP_BIN: /usr/bin/pg_dump
+    volumes:
+      - .:/aws
+      - aws_login:/root/.aws
+
 volumes:
+  aws_login:
   pgdata:
   node_modules:
   next_cache:

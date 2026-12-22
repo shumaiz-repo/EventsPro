@@ -2,8 +2,8 @@
 // and every query filters on it (see src/lib/access.ts).
 
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+  provider   = "prisma-client-js"
+  engineType = "client" // plain JavaScript, so it runs the same on every host
 }
 
 datasource db {

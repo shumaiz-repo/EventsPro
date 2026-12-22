@@ -1,0 +1,13 @@
+# Not needed on Amplify, or private
+.env
+.env.*
+*.dump
+*.sql.gz
+/exports/
+/cache/
+/deploy/
+/docker/
+/docs/
+/tests/
+/.git/
+/.next/

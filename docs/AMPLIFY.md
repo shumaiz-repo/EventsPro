@@ -1,0 +1,93 @@
+# Run EventsPro on AWS Amplify
+
+Amplify runs the app and a PostgreSQL database. Its Basic plan costs nothing and suits testing. When real guests depend on the site, move to [your own server](AWS.md) or a paid Amplify plan.
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). The AWS command tool runs in a container. Run all commands in the project folder.
+
+## Limits of the Basic plan
+
+- After 7 days without use, Amplify pauses the database. See [Wake it up](#wake-it-up).
+- Builds and page loads share 5 hours of processor time a month. When they are used up, the site stops until the next month.
+- The database can hold 1 GB, and Amplify cannot restore an earlier state. [Save copies](#save-a-copy-of-the-database) yourself.
+- After a few quiet minutes the database sleeps, so the next page takes some seconds.
+- On an AWS free plan, the whole account closes after 6 months or when the credits are used. Upgrade the account before that to keep the site.
+
+## 1. Google sign-in
+
+In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with this redirect address, and publish the app under **Audience**:
+
+```text
+https://events.example.com/api/auth/callback/google
+```
+
+## 2. Sign in to AWS
+
+```bash
+docker compose run --rm aws login --remote
+```
+
+Open the address it shows, sign in, and paste the code back. This lasts up to 12 hours. Then run it again.
+
+## 3. Create the app
+
+```bash
+docker compose run --rm --entrypoint bash aws scripts/amplify-setup.sh
+```
+
+It creates the app in Mumbai and asks for the site address, your Google address, and the Google client ID and secret. It makes the other keys itself. For another region, set `AWS_REGION` in `.env` first.
+
+## 4. Put it online
+
+```bash
+docker compose run --rm aws amplifygen3 deploy --env production
+```
+
+This creates the database and its tables, builds the app and puts it online. Run the same command after each change.
+
+## 5. Domain
+
+```bash
+docker compose run --rm aws amplifygen3 domain add events.example.com --env production --dns-type manual
+```
+
+Add the records it shows at your DNS provider. In Cloudflare, set them to **DNS only** (grey cloud). Leave all other records alone, because email uses some of them. Check the progress with:
+
+```bash
+docker compose run --rm aws amplifygen3 domain verify events.example.com
+```
+
+Sign in only at your own address. Google refuses the address that Amplify gives the site.
+
+## Wake it up
+
+```bash
+docker compose run --rm aws amplifygen3 backend resume
+```
+
+## Save a copy of the database
+
+```bash
+docker compose run --rm aws amplifygen3 db dump --env production --output-file backup.dump
+```
+
+The file holds guests' names and phone numbers. Git ignores `*.dump` files. Keep it somewhere private.
+
+## Change the database
+
+Amplify reads the SQL files in `migrations/`, not `prisma/migrations/`. After `npm run db:migrate`, run:
+
+```bash
+docker compose run --rm app npm run db:amplify
+```
+
+Commit both folders. Never change a file that is already online. Add a new migration instead.
+
+## When something is wrong
+
+```bash
+docker compose run --rm aws amplifygen3 logs --env production
+```
+
+## Not available on Amplify
+
+Events cannot have their own web address such as `xyzmarriage.example.com`, because Amplify does not support wildcard domains.

@@ -161,14 +161,16 @@ Put `docker compose run --rm app` in front of each one.
 | `npm run build` | Makes a production build |
 | `npm run db:migrate` | Creates a migration after you change `prisma/schema.prisma` |
 | `npm run db:deploy` | Applies existing migrations |
+| `npm run db:amplify` | Copies new migrations to `migrations/` for AWS Amplify |
 | `npm run db:seed` | Loads the demo event |
 
 Stop the dev server before `npm run build`, because both write to `.next`.
 
 ## Put it online
 
-There are two ways:
+There are three ways:
 
+- **AWS Amplify:** app and database with a free plan, good for testing. Follow [docs/AMPLIFY.md](docs/AMPLIFY.md).
 - **Your own server on AWS:** app, database, `https` and backups on one server. Follow [docs/AWS.md](docs/AWS.md).
 - **Vercel and Neon:** no server to look after. Follow the steps below.
 
@@ -209,13 +211,14 @@ Any host that runs Next.js with PostgreSQL works. Event addresses also need a ho
 
 ```text
 prisma/            Database schema, migrations and demo data
+migrations/        The same migrations as plain SQL for AWS Amplify
 src/app/           Pages and API routes
 src/components/    Forms, lists and other interface parts
 src/lib/           Access rules, phone matching, validation
 src/lib/services/  Guests, replies, invitations, WhatsApp, check-in, plans and more
 tests/             API, contact reading and phone number tests
 deploy/            Files for running on your own server
-docs/              AWS guide and roadmap
+docs/              AWS guides and roadmap
 ```
 
 ## Privacy

@@ -1,9 +1,10 @@
 // Seeds demo data only when SEED_DEMO=true. Names and numbers are fake.
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type PlanStatus } from "@prisma/client";
 import { DEFAULT_LOCATIONS, categoryKey, getFunctionType } from "../src/lib/presets";
 import { normalizePhone } from "../src/lib/phone";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 type Demo = {
   name: string;

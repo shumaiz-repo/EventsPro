@@ -1,0 +1,22 @@
+{
+  // Settings for AWS Amplify. See docs/AMPLIFY.md.
+  "name": "eventspro",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    // EventsPro has its own Google sign-in. Nobody can register with Amplify's.
+    "auth": {
+      "emailAndPassword": {
+        "enabled": true,
+        "disableSignUp": true
+      }
+    }
+  }
+}

@@ -4,7 +4,7 @@ name: eventspro-live
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: eventspro
@@ -58,7 +58,7 @@ services:
 
   # One copy of the database a day in deploy/backups, kept for 14 days.
   backup:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       PGPASSWORD: ${DB_PASSWORD}

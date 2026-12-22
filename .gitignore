@@ -36,3 +36,8 @@ Thumbs.db
 deploy/.env
 deploy/.env.new
 deploy/backups/
+
+# AWS Amplify
+/.amplify/
+.secrets/
+/amplify.local.json
