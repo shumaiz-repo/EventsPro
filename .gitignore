@@ -31,3 +31,8 @@ Thumbs.db
 .idea/
 .vscode/
 .claude/
+
+# Live server
+deploy/.env
+deploy/.env.new
+deploy/backups/

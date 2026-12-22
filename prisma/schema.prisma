@@ -149,6 +149,7 @@ model EventFunction {
   id                 String   @id @default(cuid())
   name               String
   slug               String?  @unique // the event's own web address: <slug>.ROOT_DOMAIN
+  oldSlugs           String[] @default([]) // earlier names, so links already sent keep their certificate
   type               String // preset key from src/lib/presets.ts
   eventDate          DateTime @db.Date
   venueName          String

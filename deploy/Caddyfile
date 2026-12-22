@@ -1,0 +1,20 @@
+{
+	# Certificates for event names are made on the first visit, and only for names the app knows.
+	on_demand_tls {
+		ask http://app:3000/api/address-check
+	}
+	{$CADDY_GLOBAL}
+}
+
+{$MAIN_HOST} {
+	encode gzip
+	reverse_proxy app:3000
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode gzip
+	reverse_proxy app:3000
+}

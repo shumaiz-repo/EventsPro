@@ -13,7 +13,7 @@ const RESERVED = new Set([
   "mail", "email", "webmail", "smtp", "imap", "pop", "pop3", "mx", "autodiscover", "autoconfig", "ftp", "cpanel", "whm",
   "ns1", "ns2", "ns3", "ns4", "dns", "vpn", "dev", "test", "staging", "preview", "demo", "beta", "cdn", "static", "assets", "img", "images", "media", "files",
   "help", "support", "status", "docs", "blog", "news", "shop", "store", "pay", "payment", "payments", "billing", "secure", "security", "verify",
-  "about", "contact", "legal", "privacy", "terms", "eventspro", "citfo", "official", "google", "whatsapp",
+  "event", "events", "about", "contact", "legal", "privacy", "terms", "eventspro", "citfo", "official", "google", "whatsapp",
 ]);
 
 /** Null when the name can be used, otherwise what is wrong with it. */

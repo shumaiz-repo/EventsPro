@@ -151,6 +151,9 @@ export async function updateFunction(access: Access, input: unknown) {
     where: { id: access.fn.id },
     data: {
       ...rest,
+      ...(data.slug !== undefined && access.fn.slug && data.slug !== access.fn.slug
+        ? { oldSlugs: [...access.fn.oldSlugs.filter((s) => s !== access.fn.slug), access.fn.slug].slice(-5) }
+        : {}),
       ...(eventDate ? { eventDate: toDate(eventDate) } : {}),
       ...(rsvpDeadline !== undefined ? { rsvpDeadline: rsvpDeadline ? toDate(rsvpDeadline) : null } : {}),
       ...(customQuestions ? { customQuestions } : {}),

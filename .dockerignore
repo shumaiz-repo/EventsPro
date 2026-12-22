@@ -1,3 +1,10 @@
 node_modules
 .next
+.git
 .env
+**/.env
+deploy
+tests
+docs
+cache
+*.tsbuildinfo

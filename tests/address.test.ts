@@ -6,6 +6,7 @@ import { requireAccess } from "@/lib/access";
 import { listInvitations } from "@/lib/services/invitations";
 import * as functionsRoute from "@/app/api/functions/route";
 import * as functionRoute from "@/app/api/functions/[id]/route";
+import { GET as addressCheck } from "@/app/api/address-check/route";
 import * as guestsRoute from "@/app/api/guests/route";
 import { prisma } from "@/lib/db";
 import { ADMIN_EMAIL, WEDDING, call, makeUser, resetDb, signInAs } from "./helpers";
@@ -59,7 +60,11 @@ describe("event addresses", () => {
     await call(guestsRoute.POST, { method: "POST", url: `/x?functionId=${a}`, body: { name: "Sara", phone: "9000000001", subFunctionIds: [main.id] } });
     const link = async () => (await listInvitations(await requireAccess(a), { show: "ALL", page: 1 })).guests[0].link;
     expect(await link()).toMatch(/^https:\/\/xyzmarriage\.example\.in\/rsvp\//);
+    const check = async (domain: string) => (await addressCheck(new Request(`http://x/api/address-check?domain=${domain}`))).status;
+    expect(await check("xyzmarriage.example.in")).toBe(200);
+    for (const bad of ["other.example.in", "example.in", "app.example.in", "xyzmarriage.evil.com", ""]) expect(await check(bad)).toBe(404);
     expect((await name(a, "")).status).toBe(200);
+    expect(await check("xyzmarriage.example.in")).toBe(200); // links already sent
     expect(await link()).toMatch(/^https:\/\/app\.example\.in\/rsvp\//);
   });
 });

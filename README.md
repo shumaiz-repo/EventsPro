@@ -165,7 +165,14 @@ Put `docker compose run --rm app` in front of each one.
 
 Stop the dev server before `npm run build`, because both write to `.next`.
 
-## Deploy to Vercel and Neon
+## Put it online
+
+There are two ways:
+
+- **Your own server on AWS:** app, database, `https` and backups on one server. Follow [docs/AWS.md](docs/AWS.md).
+- **Vercel and Neon:** no server to look after. Follow the steps below.
+
+### Vercel and Neon
 
 1. Create a project on [Neon](https://neon.com) in the Singapore region. Copy both connection strings: the pooled one, with `-pooler` in its address, and the direct one.
 2. Import the repository in [Vercel](https://vercel.com/new). Leave the build settings alone, because `vercel.json` sets them.
@@ -207,7 +214,8 @@ src/components/    Forms, lists and other interface parts
 src/lib/           Access rules, phone matching, validation
 src/lib/services/  Guests, replies, invitations, WhatsApp, check-in, plans and more
 tests/             API, contact reading and phone number tests
-docs/              Roadmap
+deploy/            Files for running on your own server
+docs/              AWS guide and roadmap
 ```
 
 ## Privacy
