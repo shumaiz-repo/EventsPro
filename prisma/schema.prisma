@@ -1,0 +1,338 @@
+// EventsPro data model. Every function-scoped model carries functionId,
+// and every query filters on it (see src/lib/access.ts).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  FUNCTION_MANAGER
+  CONTRIBUTOR
+}
+
+enum MembershipStatus {
+  PENDING
+  APPROVED
+  BLOCKED
+}
+
+enum PlanStatus {
+  DRAFT
+  VERIFIED
+  EXCLUDED
+}
+
+enum InviteStatus {
+  NOT_STARTED
+}
+
+enum Channel {
+  WHATSAPP
+  SMS
+  EMAIL
+  IN_PERSON
+}
+
+enum RelativeSide {
+  BRIDE
+  GROOM
+  HOST
+}
+
+// ---------- Auth.js ----------
+
+model User {
+  id            String       @id @default(cuid())
+  name          String?
+  email         String?      @unique
+  emailVerified DateTime?
+  image         String?
+  isSuperAdmin  Boolean      @default(false)
+  accounts      Account[]
+  sessions      Session[]
+  memberships   Membership[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ---------- Function (tenant) ----------
+
+model EventFunction {
+  id                 String   @id @default(cuid())
+  name               String
+  type               String // preset key from src/lib/presets.ts
+  eventDate          DateTime @db.Date
+  venueName          String
+  venueCity          String
+  hostName           String
+  hostPhone          String?
+  notes              String?
+  defaultCountryCode String   @default("+91")
+  kidsAgeLimit       Int      @default(12)
+  kidPlateFactor     Float    @default(0.5)
+  foodBufferPct      Int      @default(10)
+  isListFinalized    Boolean  @default(false)
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  entitlement  FunctionEntitlement?
+  profile      FunctionProfile?
+  relatives    FunctionRelative[]
+  subFunctions SubFunction[]
+  memberships  Membership[]
+  inviteLinks  InviteLink[]
+  categories   Category[]
+  locations    Location[]
+  guests       Guest[]
+  importBatches ImportBatch[]
+
+  @@map("Function")
+}
+
+model FunctionEntitlement {
+  id                 String        @id @default(cuid())
+  functionId         String        @unique
+  maxApprovedMembers Int           @default(50)
+  maxSubFunctions    Int           @default(10)
+  canExportCsv       Boolean       @default(true)
+  canSendInvites     Boolean       @default(false)
+  canBuildCards      Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  function           EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+}
+
+/// Details stored now for the Phase 2 card builder. All optional.
+model FunctionProfile {
+  id               String        @id @default(cuid())
+  functionId       String        @unique
+  brideName        String?
+  brideFatherName  String?
+  brideMotherName  String?
+  brideHouseName   String?
+  bridePlace       String?
+  groomName        String?
+  groomFatherName  String?
+  groomMotherName  String?
+  groomHouseName   String?
+  groomPlace       String?
+  invitationNote   String?
+  rsvpContacts     Json?
+  extra            Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  function         EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+}
+
+model FunctionRelative {
+  id         String        @id @default(cuid())
+  functionId String
+  name       String
+  relation   String
+  side       RelativeSide
+  showOnCard Boolean       @default(true)
+  sortOrder  Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  function   EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([functionId])
+}
+
+model SubFunction {
+  id           String             @id @default(cuid())
+  functionId   String
+  name         String
+  isMain       Boolean            @default(false)
+  date         DateTime?          @db.Date
+  startTime    String?
+  venueName    String?
+  venueAddress String?
+  mapUrl       String?
+  notes        String?
+  sortOrder    Int                @default(0)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  function     EventFunction      @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guests       GuestSubFunction[]
+
+  @@unique([functionId, name])
+}
+
+model Membership {
+  id                       String           @id @default(cuid())
+  functionId               String
+  userId                   String
+  role                     Role
+  status                   MembershipStatus
+  displayName              String
+  canBrowseAllGuests       Boolean          @default(false)
+  canSearchExistingByName  Boolean          @default(false)
+  canSearchExistingByPhone Boolean          @default(false)
+  canVerifyGuests          Boolean          @default(false)
+  joinedViaInviteId        String?
+  approvedAt               DateTime?
+  approvedById             String?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  function                 EventFunction    @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  user                     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestsAdded              Guest[]          @relation("GuestAddedBy")
+  importBatches            ImportBatch[]
+
+  @@unique([functionId, userId])
+  @@index([functionId, status])
+}
+
+model InviteLink {
+  id               String        @id @default(cuid())
+  functionId       String
+  token            String        @unique
+  role             Role
+  requiresApproval Boolean       @default(true)
+  label            String?
+  expiresAt        DateTime?
+  maxUses          Int?
+  useCount         Int           @default(0)
+  revokedAt        DateTime?
+  createdById      String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  function         EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([functionId])
+}
+
+model Category {
+  id                    String        @id @default(cuid())
+  functionId            String
+  name                  String
+  nameKey               String
+  createdByMembershipId String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  function              EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guests                Guest[]
+
+  @@unique([functionId, nameKey])
+}
+
+model Location {
+  id         String        @id @default(cuid())
+  functionId String
+  name       String
+  sortOrder  Int           @default(0)
+  isHidden   Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  function   EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  guests     Guest[]
+
+  @@unique([functionId, name])
+}
+
+model Guest {
+  id                    String             @id @default(cuid())
+  functionId            String
+  name                  String
+  phoneRaw              String
+  phoneE164             String
+  phoneMatchKey         String
+  categoryId            String?
+  locationId            String?
+  expectedHeadcount     Int                @default(1)
+  gentsCount            Int?
+  ladiesCount           Int?
+  kidsCount             Int?
+  notes                 String?
+  planStatus            PlanStatus         @default(DRAFT)
+  addedByMembershipId   String
+  importBatchId         String?
+  possibleDuplicateOfId String?
+  inviteStatus          InviteStatus       @default(NOT_STARTED)
+  preferredChannel      Channel?
+  inviteMeta            Json?
+  deletedAt             DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  function              EventFunction      @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  category              Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  location              Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  addedBy               Membership         @relation("GuestAddedBy", fields: [addedByMembershipId], references: [id])
+  importBatch           ImportBatch?       @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  subFunctions          GuestSubFunction[]
+
+  @@index([functionId, phoneMatchKey])
+  @@index([functionId, addedByMembershipId])
+}
+
+model GuestSubFunction {
+  id            String      @id @default(cuid())
+  functionId    String
+  guestId       String
+  subFunctionId String
+  guest         Guest       @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  subFunction   SubFunction @relation(fields: [subFunctionId], references: [id], onDelete: Cascade)
+
+  @@unique([guestId, subFunctionId])
+  @@index([functionId, subFunctionId])
+}
+
+model ImportBatch {
+  id           String        @id @default(cuid())
+  functionId   String
+  membershipId String
+  fileName     String
+  rowCount     Int
+  addedCount   Int
+  skippedCount Int
+  errorCount   Int
+  createdAt    DateTime      @default(now())
+  function     EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  membership   Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  guests       Guest[]
+}

@@ -1,0 +1,168 @@
+import { z } from "zod";
+import { FUNCTION_TYPE_KEYS } from "./presets";
+
+const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+
+export const optText = (max = 200) =>
+  z.preprocess(blankToNull, z.string().trim().max(max).nullable().optional());
+
+export const reqText = (min: number, max: number, label = "This field") =>
+  z
+    .string({ required_error: `${label} is required` })
+    .trim()
+    .min(min, min <= 1 ? `${label} is required` : `${label} needs at least ${min} characters`)
+    .max(max);
+
+export const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-15");
+
+const optDate = z.preprocess(blankToNull, dateStr.nullable().optional());
+
+const optCount = z.preprocess(
+  blankToNull,
+  z.coerce.number().int().min(0, "Cannot be negative").max(50).nullable().optional(),
+);
+
+const optId = z.preprocess(blankToNull, z.string().min(1).nullable().optional());
+
+// ---------- Function ----------
+
+export const profileSchema = z.object({
+  brideName: optText(120),
+  brideFatherName: optText(120),
+  brideMotherName: optText(120),
+  brideHouseName: optText(120),
+  bridePlace: optText(120),
+  groomName: optText(120),
+  groomFatherName: optText(120),
+  groomMotherName: optText(120),
+  groomHouseName: optText(120),
+  groomPlace: optText(120),
+  invitationNote: optText(1000),
+  rsvpContacts: z
+    .array(z.object({ name: z.string().trim().max(120), phone: z.string().trim().max(40) }))
+    .max(10)
+    .nullable()
+    .optional(),
+  extra: z.record(z.string(), z.string().max(500)).nullable().optional(),
+});
+
+export const relativeSchema = z.object({
+  name: reqText(1, 120, "Name"),
+  relation: reqText(1, 60, "Relation"),
+  side: z.enum(["BRIDE", "GROOM", "HOST"]),
+  showOnCard: z.boolean().default(true),
+});
+
+export const functionCreateSchema = z.object({
+  name: reqText(2, 120, "Function name"),
+  type: z.enum(FUNCTION_TYPE_KEYS),
+  eventDate: dateStr,
+  venueName: reqText(1, 160, "Venue name"),
+  venueCity: reqText(1, 120, "Town or city"),
+  hostName: reqText(1, 120, "Host name"),
+  hostPhone: optText(40),
+  notes: optText(1000),
+  profile: profileSchema.optional(),
+  relatives: z.array(relativeSchema).max(100).optional(),
+});
+
+export const functionUpdateSchema = z.object({
+  name: reqText(2, 120, "Function name").optional(),
+  eventDate: dateStr.optional(),
+  venueName: reqText(1, 160, "Venue name").optional(),
+  venueCity: reqText(1, 120, "Town or city").optional(),
+  hostName: reqText(1, 120, "Host name").optional(),
+  hostPhone: optText(40),
+  notes: optText(1000),
+  defaultCountryCode: z.string().regex(/^\+\d{1,3}$/, "Use a code like +91").optional(),
+  kidsAgeLimit: z.coerce.number().int().min(1).max(18).optional(),
+  kidPlateFactor: z.coerce.number().min(0).max(1).optional(),
+  foodBufferPct: z.coerce.number().int().min(0).max(100).optional(),
+  isListFinalized: z.boolean().optional(),
+});
+
+export const profileUpdateSchema = profileSchema.extend({
+  relatives: z.array(relativeSchema).max(100).optional(),
+});
+
+// ---------- Sub-functions, categories, locations ----------
+
+export const subFunctionSchema = z.object({
+  name: reqText(1, 120, "Name"),
+  isMain: z.boolean().optional(),
+  date: optDate,
+  startTime: optText(20),
+  venueName: optText(160),
+  venueAddress: optText(300),
+  mapUrl: z.preprocess(blankToNull, z.string().url("Enter a full link").max(500).nullable().optional()),
+  notes: optText(500),
+  sortOrder: z.coerce.number().int().optional(),
+});
+
+export const categoryCreateSchema = z.object({ name: reqText(1, 60, "Category name") });
+
+export const categoryMergeSchema = z.object({
+  sourceIds: z.array(z.string()).min(1, "Pick at least one category to merge"),
+  targetId: z.string().min(1),
+});
+
+export const locationSchema = z.object({
+  name: reqText(1, 80, "Location name"),
+  isHidden: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().optional(),
+});
+
+// ---------- Guests ----------
+
+export const PLAN_STATUSES = ["DRAFT", "VERIFIED", "EXCLUDED"] as const;
+
+export const guestCreateSchema = z.object({
+  name: reqText(2, 120, "Name"),
+  phone: reqText(5, 40, "Phone number"),
+  subFunctionIds: z.array(z.string()).min(1, "Choose at least one sub-function"),
+  categoryId: optId,
+  locationId: optId,
+  expectedHeadcount: z.coerce.number().int().min(1, "At least 1").max(50).default(1),
+  gentsCount: optCount,
+  ladiesCount: optCount,
+  kidsCount: optCount,
+  notes: optText(500),
+  force: z.boolean().optional(),
+});
+
+export const guestUpdateSchema = guestCreateSchema
+  .partial()
+  .extend({ planStatus: z.enum(PLAN_STATUSES).optional() });
+
+export const guestVerifySchema = z.object({
+  guestIds: z.array(z.string()).min(1).max(2000),
+  planStatus: z.enum(PLAN_STATUSES),
+});
+
+// ---------- Invites and members ----------
+
+export const inviteCreateSchema = z.object({
+  role: z.enum(["FUNCTION_MANAGER", "CONTRIBUTOR"]),
+  requiresApproval: z.boolean().default(true),
+  label: optText(80),
+  expiresAt: z.preprocess(blankToNull, z.coerce.date().nullable().optional()),
+  maxUses: z.preprocess(blankToNull, z.coerce.number().int().min(1).max(10000).nullable().optional()),
+});
+
+export const inviteUpdateSchema = z.object({ revoked: z.boolean() });
+
+export const memberUpdateSchema = z.object({
+  status: z.enum(["PENDING", "APPROVED", "BLOCKED"]).optional(),
+  role: z.enum(["FUNCTION_MANAGER", "CONTRIBUTOR"]).optional(),
+  displayName: reqText(1, 80, "Display name").optional(),
+  canBrowseAllGuests: z.boolean().optional(),
+  canSearchExistingByName: z.boolean().optional(),
+  canSearchExistingByPhone: z.boolean().optional(),
+  canVerifyGuests: z.boolean().optional(),
+});
+
+export const displayNameSchema = z.object({ displayName: reqText(1, 80, "Display name") });
+
+export type FunctionCreateInput = z.infer<typeof functionCreateSchema>;
+export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
+export type GuestUpdateInput = z.infer<typeof guestUpdateSchema>;

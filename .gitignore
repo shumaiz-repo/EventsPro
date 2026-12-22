@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Next.js and build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Tests
+coverage/
+
+# Secrets: never commit these. .env.example is the template.
+.env
+.env.*
+!.env.example
+
+# Guest lists and database dumps hold people's names and phone numbers
+*.dump
+*.xlsx
+/exports/
+
+# Deployment
+.vercel
+
+# Logs, OS and editor files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.claude/

@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { countApprovedMembers, getEntitlement } from "@/lib/entitlements";
+import { approvedPageAccess } from "@/lib/page-access";
+import { getFunctionType } from "@/lib/presets";
+import { getProfile, profileCompletion } from "@/lib/services/functions";
+import { listInviteLinks, listMembers } from "@/lib/services/members";
+import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
+import { FunctionSettings, ProfileSettings } from "@/components/settings/FunctionSettings";
+import { SubFunctionSettings } from "@/components/settings/SubFunctionSettings";
+import { InviteSettings, MemberSettings } from "@/components/settings/PeopleSettings";
+import { CategorySettings, LocationSettings } from "@/components/settings/ListSettings";
+import type { ProfileKind } from "@/components/ProfileFields";
+import { Card, cn } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Settings" };
+
+const TABS = [
+  ["function", "Function"],
+  ["profile", "Card details"],
+  ["sub-functions", "Sub-functions"],
+  ["invites", "Invite links"],
+  ["members", "Members"],
+  ["categories", "Categories"],
+  ["locations", "Locations"],
+] as const;
+
+export default async function SettingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ functionId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { functionId } = await params;
+  const access = await approvedPageAccess(functionId);
+  if (!access) return null;
+  if (!access.perms.canManageSettings) {
+    return <Card className="text-center text-stone-600">Only the Super Admin can change settings.</Card>;
+  }
+  const { tab = "function" } = await searchParams;
+  const fn = access.fn;
+
+  let content: React.ReactNode = null;
+  if (tab === "function") {
+    const [ent, approved] = await Promise.all([getEntitlement(prisma, functionId), countApprovedMembers(prisma, functionId)]);
+    content = (
+      <FunctionSettings
+        fn={{
+          id: fn.id, name: fn.name, eventDate: fn.eventDate.toISOString().slice(0, 10), venueName: fn.venueName, venueCity: fn.venueCity,
+          hostName: fn.hostName, hostPhone: fn.hostPhone ?? "", notes: fn.notes ?? "", defaultCountryCode: fn.defaultCountryCode,
+          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized,
+          typeLabel: getFunctionType(fn.type)?.label ?? fn.type,
+        }}
+        entitlement={{ ...ent, approvedCount: approved }}
+      />
+    );
+  } else if (tab === "profile") {
+    const { profile, relatives } = await getProfile(access);
+    content = (
+      <ProfileSettings
+        functionId={functionId}
+        kind={(getFunctionType(fn.type)?.profile ?? "NONE") as ProfileKind}
+        completion={profileCompletion(profile as Record<string, unknown> | null, relatives.length, fn.type)}
+        initial={{
+          brideName: profile?.brideName ?? "", brideFatherName: profile?.brideFatherName ?? "", brideMotherName: profile?.brideMotherName ?? "",
+          brideHouseName: profile?.brideHouseName ?? "", bridePlace: profile?.bridePlace ?? "",
+          groomName: profile?.groomName ?? "", groomFatherName: profile?.groomFatherName ?? "", groomMotherName: profile?.groomMotherName ?? "",
+          groomHouseName: profile?.groomHouseName ?? "", groomPlace: profile?.groomPlace ?? "",
+          invitationNote: profile?.invitationNote ?? "",
+          extra: (profile?.extra as Record<string, string> | null) ?? {},
+          rsvpContacts: (profile?.rsvpContacts as { name: string; phone: string }[] | null) ?? [],
+          relatives: relatives.map((r) => ({ name: r.name, relation: r.relation, side: r.side, showOnCard: r.showOnCard })),
+        }}
+      />
+    );
+  } else if (tab === "sub-functions") {
+    const [subs, ent] = await Promise.all([listSubFunctions(access), getEntitlement(prisma, functionId)]);
+    content = (
+      <SubFunctionSettings
+        functionId={functionId}
+        max={ent.maxSubFunctions}
+        items={subs.map((s) => ({
+          id: s.id, name: s.name, isMain: s.isMain, date: s.date?.toISOString().slice(0, 10) ?? "", startTime: s.startTime ?? "",
+          venueName: s.venueName ?? "", venueAddress: s.venueAddress ?? "", mapUrl: s.mapUrl ?? "", notes: s.notes ?? "", sortOrder: s.sortOrder,
+        }))}
+      />
+    );
+  } else if (tab === "invites") {
+    content = <InviteSettings functionId={functionId} links={await listInviteLinks(access)} />;
+  } else if (tab === "members") {
+    content = <MemberSettings functionId={functionId} data={await listMembers(access)} />;
+  } else if (tab === "categories") {
+    content = <CategorySettings functionId={functionId} categories={await listCategories(access)} />;
+  } else if (tab === "locations") {
+    const locs = await listLocations(access, true);
+    content = <LocationSettings functionId={functionId} locations={locs.map((l) => ({ id: l.id, name: l.name, isHidden: l.isHidden }))} />;
+  }
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+      <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1">
+        {TABS.map(([key, label]) => (
+          <Link key={key} href={`?tab=${key}`} className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-medium", tab === key ? "bg-brand-700 text-white" : "bg-white text-stone-700 ring-1 ring-stone-200")}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {content}
+    </div>
+  );
+}
