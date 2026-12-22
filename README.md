@@ -24,10 +24,10 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 6, Postgre
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). Node.js and PostgreSQL run inside containers, so nothing else has to be installed.
 
-1. Get the code. Replace `YOUR-USERNAME` with the account that owns the repository.
+1. Get the code.
 
    ```bash
-   git clone https://github.com/YOUR-USERNAME/EventsPro.git
+   git clone https://github.com/shumaiz-repo/EventsPro.git
    cd EventsPro
    ```
 
