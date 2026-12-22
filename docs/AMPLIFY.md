@@ -14,7 +14,9 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). The 
 
 ## 1. Google sign-in
 
-In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with these two redirect addresses, and publish the app under **Audience**:
+In [Google Cloud Console](https://console.cloud.google.com), create an OAuth client of type "Web application" with these two redirect addresses, and publish the app under **Audience**. Google also asks for these links under **Branding**: home page `https://events.example.com`, privacy policy `https://events.example.com/privacy` and terms `https://events.example.com/terms`, with `example.com` as authorized domain.
+
+Redirect addresses:
 
 ```text
 https://events.example.com/api/auth/callback/google
@@ -44,7 +46,7 @@ Open the address it shows, sign in, and paste the code back. This lasts up to 12
 docker compose run --rm --entrypoint bash aws scripts/amplify-setup.sh
 ```
 
-It creates the app in Mumbai and asks for the site address, your Google address, and the Google client ID and secret. It makes the other keys itself. For another region, set `AWS_REGION` in `.env` first.
+It creates the app in Mumbai and asks for the site address, your Google address, a contact email that everyone can see on the Privacy page, and the Google client ID and secret. It makes the other keys itself. For another region, set `AWS_REGION` in `.env` first.
 
 ## 4. Put it online
 

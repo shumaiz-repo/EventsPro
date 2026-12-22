@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getSelfAddForm } from "@/lib/services/requests";
 import { Logo } from "@/components/Logo";
+import { LegalLinks } from "@/components/Legal";
 import { SelfAddForm } from "@/components/SelfAddForm";
 import { Card } from "@/components/ui";
 
@@ -28,6 +29,7 @@ export default async function AddMePage({ params }: { params: Promise<{ token: s
       <h1 className="text-balance text-2xl font-bold tracking-tight">{form.functionName}</h1>
       <p className="mb-5 mt-1 text-stone-600">{date}, {form.venueCity}. Please add your family&apos;s details for {form.hostName}.</p>
       <SelfAddForm token={token} kidsAgeLimit={form.kidsAgeLimit} locations={form.locations} />
+      <LegalLinks className="mt-6" />
     </main>
   );
 }

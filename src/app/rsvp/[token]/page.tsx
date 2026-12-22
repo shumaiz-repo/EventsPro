@@ -5,6 +5,7 @@ import { arrangementLabel } from "@/lib/preferences";
 import { cleanPhoneInput } from "@/lib/phone";
 import { getInvitation } from "@/lib/services/rsvp";
 import { Logo } from "@/components/Logo";
+import { LegalLinks } from "@/components/Legal";
 import { GreetingForm, RsvpForm } from "@/components/RsvpForm";
 import { Card } from "@/components/ui";
 
@@ -104,6 +105,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
         <GreetingForm token={token} hostName={event.hostName} hostDigits={hostDigits} guestName={inv.guest.name} />
       )}
       <p className="text-center text-xs text-stone-500">This link is only for you. The people organising this event see your answers.</p>
+      <LegalLinks />
     </main>
   );
 }

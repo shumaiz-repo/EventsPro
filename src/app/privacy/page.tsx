@@ -1,0 +1,75 @@
+import type { Metadata } from "next";
+import { Contact, LegalPage, List, Section } from "@/components/Legal";
+
+export const dynamic = "force-dynamic"; // reads CONTACT_EMAIL while running
+export const metadata: Metadata = { title: "Privacy Policy" };
+
+const A = ({ href, children }: { href: string; children: string }) => (
+  <a href={href} target="_blank" rel="noreferrer" className="font-medium text-brand-700 underline">{children}</a>
+);
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy Policy" updated="23 December 2026">
+      <p>EventsPro helps families and hosts plan the guest list of an event. This page explains what information it holds, why, and who can see it.</p>
+
+      <Section title="What we collect">
+        <List>
+          <li><strong>When you sign in with Google:</strong> your name, email address, profile picture and the sign-in details Google gives us. We never see your Google password.</li>
+          <li><strong>About an event:</strong> its name, date, venue, host and other details the organiser enters.</li>
+          <li><strong>About guests:</strong> name, phone number, place, group, number of people, and notes. The organiser and their helpers enter these, or a guest sends them through a form.</li>
+          <li><strong>When a guest replies:</strong> whether they are coming, how many people, messages, and answers to the host&apos;s questions. These can be about food, health needs, travel or a hotel. Guests choose whether to answer them.</li>
+          <li><strong>At the event:</strong> who was checked in, and when.</li>
+          <li><strong>Technical records:</strong> our hosting provider may record details such as your IP address and the pages requested, to run and protect the site.</li>
+        </List>
+        <p>If you add people from your phone&apos;s contacts or a file, only the people you choose are saved.</p>
+      </Section>
+
+      <Section title="How we use it">
+        <p>We use it to run EventsPro: to show the guest list to the event&apos;s team, prevent double invitations, collect replies, count people for food, make arrangements, and check guests in. We do not sell it, and we do not use it for advertising.</p>
+      </Section>
+
+      <Section title="Who can see it">
+        <List>
+          <li><strong>The event&apos;s team:</strong> the organiser, and the helpers they approve. The organiser decides how much each helper can see. The team can see each other&apos;s names, and organisers can see members&apos; email addresses.</li>
+          <li><strong>The people who run this site:</strong> they can open events to give support and keep the service working.</li>
+          <li><strong>Our hosting provider:</strong> Amazon Web Services stores the data for us.</li>
+          <li><strong>WhatsApp (Meta):</strong> only when a host sends a message through WhatsApp or a guest replies there.</li>
+          <li><strong>AI services:</strong> only if the assistant is turned on for the event. What is typed to the assistant, which can include guests&apos; names and numbers, then goes with the event&apos;s lists of functions, groups and places to the service chosen for that event:Anthropic (Claude), Google (Gemini) or OpenAI (ChatGPT). That company&apos;s own terms apply.</li>
+          <li><strong>Authorities:</strong> if the law requires it.</li>
+        </List>
+        <p>These companies may process data in other countries.</p>
+      </Section>
+
+      <Section title="Google Drive backups">
+        <p>An organiser can save a backup of their event in their own Google Drive. EventsPro asks for permission first. It can only reach files it created itself, not your other files. We use the access once to save the backup and do not keep it. We keep only the time of the last backup, who made it and its link.</p>
+        <p>EventsPro&apos;s use and transfer of information received from Google APIs follows the <A href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</A>, including the Limited Use requirements. Information from your Google account or Drive is not sent to AI services.</p>
+        <p>You can remove EventsPro&apos;s access at any time in your <A href="https://myaccount.google.com/connections">Google Account</A>. Backup files stay in your Drive until you delete them.</p>
+      </Section>
+
+      <Section title="Cookies">
+        <p>We use only the cookies needed to sign you in and keep the site secure. There are no advertising or tracking cookies.</p>
+      </Section>
+
+      <Section title="How long we keep it">
+        <p>We keep an event&apos;s data until its organiser asks us to delete it. A guest removed from a list disappears from the app at once, but a hidden copy stays in the database until the event&apos;s data is deleted. Copies that people downloaded or saved in their own Drive are under their control.</p>
+      </Section>
+
+      <Section title="Your choices">
+        <p>You can ask to see, correct or delete information about you. If you are a guest, it is quickest to ask the host who invited you. You can also write to us, and we may need to check with the host or confirm who you are first.</p>
+      </Section>
+
+      <Section title="Security">
+        <p>The site uses an encrypted connection, and each event is visible only to its own team. Invitation links are private, so please do not share yours. No system is perfectly secure, but we work to protect your information.</p>
+      </Section>
+
+      <Section title="Children">
+        <p>EventsPro accounts are for adults. A guest list may include the number of children in a family.</p>
+      </Section>
+
+      <Section title="Changes and contact">
+        <p>If this policy changes, we will update this page and its date. For questions or requests, write to <Contact />.</p>
+      </Section>
+    </LegalPage>
+  );
+}

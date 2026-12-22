@@ -145,6 +145,7 @@ One guest is one entry on the list, so a household counts once. The Super Admin 
 | `ROOT_DOMAIN` | Optional. The domain that event names go in front of. Needs a wildcard domain at the host. |
 | `DATA_KEY` | Encrypts the WhatsApp keys in the database. When it is empty, `AUTH_SECRET` is used. If you change it, organisers must enter their WhatsApp keys again. |
 | `SUPER_ADMIN_EMAIL` | The site owner. Sets plans and can manage every event. |
+| `CONTACT_EMAIL` | Optional. Shown to everyone on the `/privacy` and `/terms` pages. Read both pages and change them to fit your site before you use it with real guests. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
 | `CLAUDE_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL` | Optional. Use a different model from the default. |
 | `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the assistant across the site. The default is 5. |

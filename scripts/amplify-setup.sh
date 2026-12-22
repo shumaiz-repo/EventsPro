@@ -49,6 +49,7 @@ echo "Answer these questions. They are saved in your own AWS account."
 ask HOST "Address of the site, such as events.example.com"
 HOST="${HOST#http*://}"; HOST="${HOST%%/*}"
 ask EMAIL "Your Google email address"
+ask CONTACT "Contact email, shown to everyone on the Privacy page"
 ask GOOGLE_ID "Google client ID"
 ask GOOGLE_SECRET "Google client secret (nothing shows while you paste)" secret
 
@@ -58,6 +59,7 @@ trap 'rm -f "$file"' EXIT
 cat > "$file" <<EOF
 AUTH_URL=https://$HOST
 SUPER_ADMIN_EMAIL=$EMAIL
+CONTACT_EMAIL=$CONTACT
 AUTH_GOOGLE_ID=$GOOGLE_ID
 AUTH_GOOGLE_SECRET=$GOOGLE_SECRET
 AUTH_SECRET=$(key)

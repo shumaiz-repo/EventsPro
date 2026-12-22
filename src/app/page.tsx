@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/session";
 import { canCreateFunctions, listFunctionsForUser } from "@/lib/services/functions";
 import { signOutAction } from "./actions";
 import { Logo, LogoMark } from "@/components/Logo";
+import { LegalLinks } from "@/components/Legal";
 import { SignInPanel } from "@/components/SignInPanel";
 import { Badge, Card, LinkButton } from "@/components/ui";
 
@@ -55,6 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             </div>
             <SignInPanel />
             <p className="mt-8 text-sm text-stone-500">Helping with someone&apos;s event? Open the invite link the organiser sent you.</p>
+            <LegalLinks className="mt-4 justify-start" />
           </div>
         </section>
       </main>
@@ -138,6 +140,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             ))}
           </ul>
         )}
+        <LegalLinks className="mt-10" />
       </main>
     </>
   );
