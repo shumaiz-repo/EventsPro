@@ -70,6 +70,17 @@ docker compose run --rm aws amplifygen3 domain verify events.example.com
 
 Sign in only at your own address. Google refuses the address that Amplify gives the site.
 
+### Product page and registration address
+
+These are optional extra names for the same site. Save them as settings, deploy again, then add each domain and its DNS records as above:
+
+```bash
+docker compose run --rm aws amplifygen3 var set PRODUCT_HOST eventspro.example.com --env production
+docker compose run --rm aws amplifygen3 var set REGISTER_HOST registerevents.example.com --env production
+docker compose run --rm aws amplifygen3 domain add eventspro.example.com --env production --dns-type manual
+docker compose run --rm aws amplifygen3 domain add registerevents.example.com --env production --dns-type manual
+```
+
 ## Wake it up
 
 ```bash

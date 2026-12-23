@@ -2,7 +2,8 @@ import { z } from "zod";
 import { AI_PROVIDER_KEYS } from "./ai-options";
 import { slugProblem } from "./address";
 import { FUNCTION_TYPE_KEYS } from "./presets";
-import { FEATURE_KEYS } from "./plans";
+import { DEFAULT_PLANS, FEATURE_KEYS } from "./plans";
+import { cleanPhoneInput, normalizePhone } from "./phone";
 import { QUESTION_KEYS } from "./preferences";
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
@@ -339,4 +340,24 @@ export const siteSchema = z.object({
   openSignup: z.boolean(),
   maxEventsPerUser: z.coerce.number().int().min(1).max(1000),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a 3-letter code such as USD, AED or INR"),
+});
+
+// ---------- Customers ----------
+
+export const registerSchema = z.object({
+  name: reqText(1, 120, "Name"),
+  phone: reqText(1, 30, "WhatsApp number").refine((p) => /^\+[1-9]\d{7,14}$/.test(cleanPhoneInput(p)) && normalizePhone(p).valid, "Start with the country code, such as +91 or +971"),
+  city: reqText(1, 120, "City"),
+  eventType: z.enum(FUNCTION_TYPE_KEYS),
+  expectedGuests: z.preprocess(blankToNull, z.coerce.number().int().min(1).max(100_000).nullable().optional()),
+  message: optText(500),
+  requestedPlan: z.string().refine((k) => DEFAULT_PLANS.some((p) => p.key === k), "Unknown plan"),
+  acceptTerms: z.literal(true, { error: "Please accept the Terms of Service" }),
+});
+export const customerDecisionSchema = z.object({
+  status: z.enum(["ACTIVE", "DECLINED", "PAUSED"]),
+  planKey: z.string().min(1),
+  maxEvents: z.preprocess(blankToNull, z.coerce.number().int().min(1).max(1000).nullable()),
+  decisionNote: optText(500),
+  adminNote: optText(1000),
 });

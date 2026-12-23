@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BarChart3, CalendarPlus, ChevronRight, CopyCheck, LogOut, MapPin, Plus, Users } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { canCreateFunctions, listFunctionsForUser } from "@/lib/services/functions";
+import { countWaiting, getCustomer } from "@/lib/services/customers";
 import { signOutAction } from "./actions";
 import { Logo, LogoMark } from "@/components/Logo";
 import { LegalLinks } from "@/components/Legal";
@@ -56,6 +57,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             </div>
             <SignInPanel />
             <p className="mt-8 text-sm text-stone-500">Helping with someone&apos;s event? Open the invite link the organiser sent you.</p>
+            <p className="mt-3 text-sm text-stone-500">Planning your own event? <Link href="/register" className="font-medium text-brand-700 underline">Register free</Link></p>
             <LegalLinks className="mt-4 justify-start" />
           </div>
         </section>
@@ -63,7 +65,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     );
   }
 
-  const [functions, { allowed: canCreate }] = await Promise.all([listFunctionsForUser(user), canCreateFunctions(user)]);
+  const [functions, { allowed: canCreate }, customer, waiting] = await Promise.all([
+    listFunctionsForUser(user), canCreateFunctions(user), user.isSuperAdmin ? null : getCustomer(user.id), user.isSuperAdmin ? countWaiting() : 0,
+  ]);
 
   const { drive, deleted } = await searchParams;
 
@@ -88,10 +92,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         {drive === "expired" && (
           <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The Google Drive backup took too long, so nothing was saved. Open the event&apos;s Settings, then Backup, and try again.</p>
         )}
+        {customer && customer.status !== "ACTIVE" && (
+          <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            {customer.status === "PENDING" ? "Your registration is waiting for approval." : customer.status === "PAUSED" ? "Your account is paused, so you cannot create new events." : "Your registration was not approved for now."}{" "}
+            <Link href="/register" className="font-semibold underline">See details</Link>
+          </p>
+        )}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight">Your functions</h1>
-          <div className="flex gap-2">
-            {user.isSuperAdmin && <LinkButton href="/site" variant="secondary">Site and plans</LinkButton>}
+          <div className="flex flex-wrap gap-2 whitespace-nowrap">
+            {user.isSuperAdmin && <LinkButton href="/site" variant="secondary">Site and plans{waiting > 0 && <Badge tone="amber" className="whitespace-nowrap">{waiting} new</Badge>}</LinkButton>}
             {canCreate && functions.length > 0 && (
               <LinkButton href="/functions/new">
                 <Plus className="size-4" /> Create function
@@ -106,8 +116,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             <h2 className="mt-4 text-lg font-semibold">No functions yet</h2>
             <p className="mt-1 max-w-sm text-stone-600">
               {canCreate
-                ? "Create one, then share an invite link with the people helping you."
-                : "Ask the organiser for an invite link to join theirs."}
+                ? customer ? "Your account is approved. Create your event, then share an invite link with the people helping you." : "Create one, then share an invite link with the people helping you."
+                : "Ask the organiser for an invite link to join theirs, or register to run your own."}
             </p>
             {canCreate && (
               <LinkButton href="/functions/new" className="mt-6">
@@ -143,6 +153,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             ))}
           </ul>
         )}
+        {!canCreate && !customer && <p className="mt-8 text-center text-sm text-stone-600">Planning your own event? <Link href="/register" className="font-medium text-brand-700 underline">Register free</Link></p>}
         <LegalLinks className="mt-10" />
       </main>
     </>

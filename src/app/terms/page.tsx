@@ -16,6 +16,7 @@ export default function TermsPage() {
 
       <Section title="Your account">
         <p>You sign in with your Google account and must be an adult. Keep that account safe, because you are responsible for what is done with it here.</p>
+        <p>To run your own events, you register and we approve your account. Please give correct details. We may decline a registration, or pause an account so that it cannot create new events.</p>
       </Section>
 
       <Section title="Guests' information">
@@ -50,7 +51,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Plans">
-        <p>Each plan has limits, which you can see in the event&apos;s Settings. If a paid plan is offered, you will see its price before you agree to it.</p>
+        <p>Each plan has limits, which you can see in the event&apos;s Settings. All plans are free during the launch. If we start to charge, we will tell you first, and you will see the price before you agree to it.</p>
       </Section>
 
       <Section title="Our responsibility">

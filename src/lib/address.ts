@@ -4,6 +4,12 @@
 
 export const siteUrl = () => (process.env.AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
 
+/** Bare host names of the optional product page and the short registration address. */
+const host = (v: string | undefined) => v?.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "") || null;
+export const productHost = () => host(process.env.PRODUCT_HOST);
+export const registerHost = () => host(process.env.REGISTER_HOST);
+export const registerLink = () => (registerHost() ? `https://${registerHost()}` : `${siteUrl()}/register`);
+
 /** The domain that event names go in front of, or null when the feature is off. */
 export const rootDomain = () => process.env.ROOT_DOMAIN?.trim().toLowerCase().replace(/^\*?\./, "") || null;
 

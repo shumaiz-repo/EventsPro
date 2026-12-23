@@ -27,6 +27,7 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **WhatsApp:** send from your own WhatsApp for free, or connect a business number to send to many and record replies.
 - **Entry pass:** confirmed guests get a QR code, and the team checks them in with a phone camera or by name.
 - **Event addresses:** give an event its own name, such as `xyzmarriage.example.com`, for its guest links.
+- **Customers:** people register to run their own events, and the site owner approves them, chooses their plan and tells them on WhatsApp. A product page explains the app.
 - **Plans:** the site owner sets the limits, features and prices of Free, Lite and Pro, and chooses the plan of each event.
 
 Designed invitation cards and online payment are not built yet. See the [roadmap](docs/ROADMAP.md) for these and for catering and hall booking.
@@ -146,6 +147,7 @@ One guest is one entry on the list, so a household counts once. The Super Admin 
 | `ROOT_DOMAIN` | Optional. The domain that event names go in front of. Needs a wildcard domain at the host. |
 | `DATA_KEY` | Encrypts the WhatsApp keys in the database. When it is empty, `AUTH_SECRET` is used. If you change it, organisers must enter their WhatsApp keys again. |
 | `SUPER_ADMIN_EMAIL` | The site owner. Sets plans and can manage every event. |
+| `PRODUCT_HOST`, `REGISTER_HOST` | Optional. Extra addresses of the same site, for the product page (`/product`) and the registration page (`/register`). |
 | `CONTACT_EMAIL` | Optional. Shown to everyone on the `/privacy` and `/terms` pages. Read both pages and change them to fit your site before you use it with real guests. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
 | `CLAUDE_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL` | Optional. Use a different model from the default. |

@@ -103,6 +103,7 @@ model User {
   accounts      Account[]
   sessions      Session[]
   memberships   Membership[]
+  customer      Customer?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 }
@@ -141,6 +142,58 @@ model VerificationToken {
   expires    DateTime
 
   @@id([identifier, token])
+}
+
+// ---------- Customers ----------
+
+enum CustomerStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  PAUSED
+}
+
+enum SubscriptionKind {
+  LAUNCH // free while EventsPro starts
+  TRIAL
+  PAID
+}
+
+/// Someone who registered to run their own events. The site owner approves them.
+/// People who only help with an event have a Membership and no Customer.
+model Customer {
+  id              String         @id @default(cuid())
+  userId          String         @unique
+  name            String
+  phone           String // with the country code
+  city            String
+  eventType       String // a type key from src/lib/presets.ts
+  expectedGuests  Int?
+  message         String?
+  requestedPlan   String         @default("PRO")
+  status          CustomerStatus @default(PENDING)
+  maxEvents       Int? // empty = the site's normal limit
+  decisionNote    String? // shown to the customer
+  adminNote       String? // only for the site owner
+  decidedAt       DateTime?
+  termsAcceptedAt DateTime
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription    Subscription?
+}
+
+/// Created when the site owner approves the customer. New events of the customer start on this plan.
+model Subscription {
+  id         String           @id @default(cuid())
+  customerId String           @unique
+  planKey    String
+  kind       SubscriptionKind @default(LAUNCH)
+  startsAt   DateTime         @default(now())
+  endsAt     DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  customer   Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
 }
 
 // ---------- Function (tenant) ----------

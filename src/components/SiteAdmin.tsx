@@ -95,7 +95,7 @@ function SiteForm({ site }: { site: SiteOverview["site"] }) {
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("/api/site", { method: "PUT", body: v }); toast("Saved"); router.refresh(); }); }}>
           <label className="flex items-start gap-3">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={v.openSignup} onChange={(e) => setV({ ...v, openSignup: e.target.checked })} />
-            <span><span className="font-medium">Anyone who signs in can create events</span><span className="block text-sm text-stone-600">New events start on the free plan. When this is off, only you can create events.</span></span>
+            <span><span className="font-medium">Anyone who signs in can create events</span><span className="block text-sm text-stone-600">They skip your approval, and their events start on the free plan. When this is off, only you and approved customers can create events.</span></span>
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Events per person"><input className={inputCls} type="number" min={1} required value={v.maxEventsPerUser} onChange={(e) => setV({ ...v, maxEventsPerUser: e.target.value })} /></Field>

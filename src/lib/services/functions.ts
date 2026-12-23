@@ -33,14 +33,17 @@ function profileData(p: ProfileInput | undefined) {
   };
 }
 
-/** The site owner always may. Other people may when sign-up is open, up to a number of events. */
-export async function canCreateFunctions(user: CurrentUser): Promise<{ allowed: boolean; reason?: string }> {
-  if (user.isSuperAdmin) return { allowed: true };
-  const site = await getSite();
-  if (!site.openSignup) return { allowed: false, reason: "Only the Super Admin can create functions." };
+/** The site owner always may. Approved customers may, up to a number of events, and everyone else only when sign-up is open. */
+export async function canCreateFunctions(user: CurrentUser): Promise<{ allowed: boolean; reason?: string; planKey: string }> {
+  if (user.isSuperAdmin) return { allowed: true, planKey: "PRO" }; // the site owner can change it on the Site page
+  const [site, customer] = await Promise.all([getSite(), prisma.customer.findUnique({ where: { userId: user.id }, include: { subscription: true } })]);
+  const planKey = (customer?.status === "ACTIVE" && customer.subscription?.planKey) || FREE_PLAN;
+  if (customer?.status === "PAUSED") return { allowed: false, planKey, reason: "Your account is paused, so you cannot create new events." };
+  if (customer?.status !== "ACTIVE" && !site.openSignup) return { allowed: false, planKey, reason: "Register first. You can create events after your account is approved." };
+  const max = customer?.maxEvents ?? site.maxEventsPerUser;
   const mine = await prisma.eventFunction.count({ where: { createdByUserId: user.id } });
-  if (mine >= site.maxEventsPerUser) return { allowed: false, reason: `You can create up to ${site.maxEventsPerUser} events.` };
-  return { allowed: true };
+  if (mine >= max) return { allowed: false, planKey, reason: `You can create up to ${max} events.` };
+  return { allowed: true, planKey };
 }
 
 /** Creates the function with its type presets in one transaction. */
@@ -65,7 +68,7 @@ export async function createFunction(user: CurrentUser, input: unknown) {
         notes: data.notes ?? null,
         createdByUserId: user.id,
         timeZone: data.timeZone,
-        planKey: user.isSuperAdmin ? "PRO" : FREE_PLAN, // the site owner can change it on the Site page
+        planKey: may.planKey,
       },
     });
     await tx.functionEntitlement.create({ data: { functionId: fn.id } });
@@ -138,6 +141,8 @@ export async function updateFunction(access: Access, input: unknown) {
   requireSettings(access);
   const data = functionUpdateSchema.parse(input);
   const { eventDate, rsvpDeadline, customQuestions, ...rest } = data;
+  // The assistant uses the site's own AI keys, so its costs go to the site owner.
+  if (data.aiEnabled && !access.fn.aiEnabled && !access.perms.isSuperAdmin) throw errors.forbidden("Ask the people who run EventsPro to turn on the assistant for your event.");
   const needs: [unknown, Feature][] = [
     [data.aiEnabled, "ASSISTANT"],
     [data.rsvpEnabled, "RSVP"],
