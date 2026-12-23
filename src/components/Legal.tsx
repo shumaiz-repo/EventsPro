@@ -3,14 +3,17 @@ import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 import { cn } from "./ui";
 
-/** Links to the two public pages. They open in a new tab, so nobody loses a half-filled form. */
+/** The footer: links to the two public pages, and who runs the site. They open in a new tab, so nobody loses a half-filled form. */
 export function LegalLinks({ className }: { className?: string }) {
   const link = "inline-flex min-h-11 items-center underline hover:text-stone-800";
   return (
-    <nav aria-label="Privacy and terms" className={cn("flex justify-center gap-5 text-sm text-stone-500", className)}>
-      <Link href="/privacy" target="_blank" prefetch={false} className={link}>Privacy Policy</Link>
-      <Link href="/terms" target="_blank" prefetch={false} className={link}>Terms of Service</Link>
-    </nav>
+    <div className={cn("flex flex-wrap items-center justify-center gap-x-5 text-sm text-stone-500", className)}>
+      <nav aria-label="Privacy and terms" className="contents">
+        <Link href="/privacy" target="_blank" prefetch={false} className={link}>Privacy Policy</Link>
+        <Link href="/terms" target="_blank" prefetch={false} className={link}>Terms of Service</Link>
+      </nav>
+      <span className="py-2">Powered by Citfo Infotech</span>
+    </div>
   );
 }
 

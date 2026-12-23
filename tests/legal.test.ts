@@ -12,6 +12,7 @@ it("shows the privacy policy and terms with a way to get in touch", () => {
     vi.stubEnv("CONTACT_EMAIL", "help@example.com");
     const html = renderToStaticMarkup(page());
     expect(html).toContain(`${title}</h1>`);
+    expect(html).toContain("Powered by Citfo Infotech");
     expect(html).toContain('href="mailto:help@example.com"');
   }
 });
