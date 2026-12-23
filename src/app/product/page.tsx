@@ -30,6 +30,12 @@ const STEPS = [
   ["Bring your helpers", "Send them a link and start adding guests."],
 ];
 
+const CHAT = [
+  { me: true, text: "Add Rasheed and family, 5 people, and Najeeb from Dubai. Both for the Nikah." },
+  { me: false, text: "I added both to your draft. What are their phone numbers, and how many are coming with Najeeb?" },
+  { me: true, text: "Najeeb is alone. I will send the numbers later." },
+];
+
 const SAMPLE = [["Aysha and family", "Father's side", "5"], ["Rahul Menon", "College friends", "2"], ["Fathima and Yusuf", "Neighbours", "4"]];
 
 export default async function ProductPage() {
@@ -89,6 +95,32 @@ export default async function ProductPage() {
           </div>
         </section>
 
+        <section className="bg-stone-100">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-2">
+            <div>
+              <h2 className="text-balance text-3xl font-bold tracking-tight">Tell the AI assistant who to invite</h2>
+              <p className="mt-4 text-stone-600">Building the list is the longest job in any event. Type a message, paste a list or send a screenshot, and the assistant fills in the names, families and functions for you.</p>
+              <ul className="mt-5 space-y-3 text-stone-700">
+                {[
+                  "It asks when a phone number or a headcount is missing.",
+                  "It answers in your own language, including Malayalam.",
+                  "Nothing joins your guest list until you check it and press Add.",
+                ].map((t) => <li key={t} className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-brand-600" aria-hidden /> {t}</li>)}
+              </ul>
+              <p className="mt-5 text-sm text-stone-600">The assistant is optional. It works with your own Claude, Gemini or ChatGPT key, and what you send it goes to the company you choose.</p>
+            </div>
+            <div className="mx-auto w-full max-w-md space-y-3 rounded-3xl bg-white p-5 shadow-sm" role="img" aria-label="An example chat. The person asks to add two families, and the assistant asks for the missing phone numbers and headcount.">
+              {CHAT.map((c) => (
+                <p key={c.text} className={c.me ? "ml-10 rounded-2xl rounded-br-sm bg-brand-700 px-4 py-3 text-white" : "mr-10 rounded-2xl rounded-bl-sm bg-stone-100 px-4 py-3 text-stone-800"}>{c.text}</p>
+              ))}
+              <div className="flex items-center justify-between border-t border-stone-200 pt-4">
+                <span className="text-sm text-stone-600">2 in your draft</span>
+                <span className="rounded-xl bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800">Check and add</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section className="bg-brand-50">
           <div className="mx-auto max-w-6xl px-5 py-16">
             <h2 className="text-3xl font-bold tracking-tight">How to start</h2>
@@ -118,7 +150,7 @@ export default async function ProductPage() {
                     {[
                       p.maxGuests === null ? "No limit on guest entries" : `Up to ${p.maxGuests} guest entries`,
                       `${p.maxApprovedMembers} team members`, `${p.maxSubFunctions} functions in each event`, "Excel and Google Drive backup",
-                      ...p.features.map((f) => (f === "ASSISTANT" ? "AI assistant, on request" : FEATURES[f].label)),
+                      ...p.features.map((f) => (f === "ASSISTANT" ? "AI assistant, with your own AI key" : FEATURES[f].label)),
                     ].map((t) => <li key={t} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden /> {t}</li>)}
                   </ul>
                 </div>

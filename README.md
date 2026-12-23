@@ -84,7 +84,11 @@ The browser only allows the "Phone contacts" button on Android, in Chrome or Sam
 
 ### Turning on the assistant
 
-The assistant works with Claude, Gemini or ChatGPT. You need a key for at least one of them.
+The assistant works with Claude, Gemini or ChatGPT. It is off for every event until the organiser turns it on, and it needs a key.
+
+**Organisers** add their own key in the event's Settings, under Assistant. The key is checked with the company, stored encrypted and never shown again. The company charges the organiser. The site owner can open the same page to help.
+
+**The site owner** can also add keys for the whole site, and then choose which events may use them:
 
 | Service | Where to get a key | Line in `.env` | Default model |
 |---|---|---|---|
@@ -93,7 +97,7 @@ The assistant works with Claude, Gemini or ChatGPT. You need a key for at least 
 | ChatGPT | [OpenAI Platform](https://platform.openai.com) | `OPENAI_API_KEY` | `gpt-6.2-sol` |
 
 1. Put the key in `.env`, then run `docker compose up -d --force-recreate app`.
-2. In the event's Settings, choose the AI service and turn the assistant on. It is off for every event until you do.
+2. In the event's Settings, under Assistant, choose the AI service and press **Allow the site key**. Then turn the assistant on. An event's own key is always used first.
 
 You can switch services in Settings at any time. Each event uses only the one chosen there.
 
@@ -151,7 +155,7 @@ One guest is one entry on the list, so a household counts once. The Super Admin 
 | `CONTACT_EMAIL` | Optional. Shown to everyone on the `/privacy` and `/terms` pages. Read both pages and change them to fit your site before you use it with real guests. |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional. Keys for the assistant. |
 | `CLAUDE_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL` | Optional. Use a different model from the default. |
-| `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the assistant across the site. The default is 5. |
+| `AI_MONTHLY_BUDGET_USD` | Approximate monthly spending limit for the site's own keys. Each event with its own key has the same limit separately. The default is 5. |
 | `SEED_DEMO` | `true` lets `db:seed` create "Demo Wedding" with 10 made-up households. |
 | `AUTH_DEV_LOGIN` | `true` allows signing in with only an email. It is ignored in production builds. |
 

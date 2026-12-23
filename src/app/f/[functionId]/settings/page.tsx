@@ -16,7 +16,8 @@ import { RsvpSettings } from "@/components/settings/RsvpSettings";
 import { WhatsAppSettings } from "@/components/settings/WhatsAppSettings";
 import { approvedPageAccess } from "@/lib/page-access";
 import { getFunctionType } from "@/lib/presets";
-import { configuredProviders } from "@/lib/services/ai-providers";
+import { getAssistantSettings } from "@/lib/services/ai-keys";
+import { AssistantSettings } from "@/components/settings/AssistantSettings";
 import { getProfile, profileCompletion } from "@/lib/services/functions";
 import { listInviteLinks, listMembers } from "@/lib/services/members";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
@@ -34,6 +35,7 @@ const TABS = [
   ["function", "Function"],
   ["rsvp", "Replies and guests"],
   ["backup", "Backup"],
+  ["assistant", "Assistant"],
   ["whatsapp", "WhatsApp"],
   ["plan", "Plan"],
   ["profile", "Card details"],
@@ -62,8 +64,8 @@ export default async function SettingsPage({
 
   let content: React.ReactNode = null;
   if (tab === "function") {
-    const [ent, guests, members] = await Promise.all([
-      getEntitlement(prisma, functionId), prisma.guest.count({ where: { functionId, deletedAt: null } }), prisma.membership.count({ where: { functionId } }),
+    const [guests, members] = await Promise.all([
+      prisma.guest.count({ where: { functionId, deletedAt: null } }), prisma.membership.count({ where: { functionId } }),
     ]);
     content = (
       <div className="space-y-4">
@@ -71,11 +73,9 @@ export default async function SettingsPage({
         fn={{
           id: fn.id, name: fn.name, eventDate: fn.eventDate.toISOString().slice(0, 10), venueName: fn.venueName, venueCity: fn.venueCity,
           hostName: fn.hostName, hostPhone: fn.hostPhone ?? "", notes: fn.notes ?? "", defaultCountryCode: fn.defaultCountryCode,
-          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized, aiEnabled: fn.aiEnabled, aiProvider: fn.aiProvider,
+          kidsAgeLimit: fn.kidsAgeLimit, kidPlateFactor: fn.kidPlateFactor, foodBufferPct: fn.foodBufferPct, isListFinalized: fn.isListFinalized,
           typeLabel: getFunctionType(fn.type)?.label ?? fn.type,
         }}
-        aiInPlan={ent.features.has("ASSISTANT")}
-        aiReady={configuredProviders()}
       />
       <DeleteEvent functionId={functionId} name={fn.name} guests={guests} members={members} />
       </div>
@@ -107,6 +107,9 @@ export default async function SettingsPage({
         last={fn.driveBackupAt && { at: localTime(fn.driveBackupAt, fn.timeZone), by: fn.driveBackupBy, url: fn.driveBackupUrl }}
       />
     );
+  } else if (tab === "assistant") {
+    const [data, ent] = await Promise.all([getAssistantSettings(access), getEntitlement(prisma, functionId)]);
+    content = <AssistantSettings functionId={functionId} data={data} inPlan={ent.features.has("ASSISTANT")} />;
   } else if (tab === "whatsapp") {
     const [data, ent] = await Promise.all([getWhatsAppSettings(access), getEntitlement(prisma, functionId)]);
     content = <WhatsAppSettings key={data.connection?.phoneNumberId ?? "none"} functionId={functionId} data={data} inPlan={ent.features.has("WHATSAPP_SENDER")} />;

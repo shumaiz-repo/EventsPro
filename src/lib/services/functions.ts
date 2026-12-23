@@ -141,8 +141,8 @@ export async function updateFunction(access: Access, input: unknown) {
   requireSettings(access);
   const data = functionUpdateSchema.parse(input);
   const { eventDate, rsvpDeadline, customQuestions, ...rest } = data;
-  // The assistant uses the site's own AI keys, so its costs go to the site owner.
-  if (data.aiEnabled && !access.fn.aiEnabled && !access.perms.isSuperAdmin) throw errors.forbidden("Ask the people who run EventsPro to turn on the assistant for your event.");
+  // Costs on the site's own AI keys go to the site owner.
+  if (data.aiSiteKey !== undefined && !access.perms.isSuperAdmin) throw errors.forbidden("Only the site owner can let an event use the site's AI key.");
   const needs: [unknown, Feature][] = [
     [data.aiEnabled, "ASSISTANT"],
     [data.rsvpEnabled, "RSVP"],

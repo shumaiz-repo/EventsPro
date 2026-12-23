@@ -48,6 +48,7 @@ export default function TermsPage() {
 
       <Section title="The assistant">
         <p>The optional AI assistant can make mistakes. Check what it suggests before you save it.</p>
+        <p>If you add your own AI key, the AI company charges you directly under its own terms, for everything your team sends to the assistant.</p>
       </Section>
 
       <Section title="Plans">

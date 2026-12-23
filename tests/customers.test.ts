@@ -51,7 +51,7 @@ describe("registration", () => {
     expect((await register()).status).toBe(409); // cannot go back to waiting
 
     // The site's own AI keys cost the site owner money.
-    const ai = () => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id }, body: { aiEnabled: true } });
+    const ai = () => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id }, body: { aiSiteKey: true } });
     expect((await ai()).status).toBe(403);
     signInAs(admin);
     expect((await ai()).status).toBe(200);

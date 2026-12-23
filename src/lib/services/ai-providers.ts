@@ -56,8 +56,9 @@ export function costUsd(model: string, r: AiResult): number {
 
 const env = (name: string) => process.env[name]?.trim() || "";
 
-export const hasKey = (p: AiProviderKey) => !!env(AI_PROVIDERS[p].keyName);
-export const configuredProviders = () => AI_PROVIDER_KEYS.filter(hasKey);
+/** The site's own key, or "". Events use it only when the site owner allows it (see ai-keys.ts). */
+export const siteKey = (p: AiProviderKey) => env(AI_PROVIDERS[p].keyName);
+export const configuredProviders = () => AI_PROVIDER_KEYS.filter((p) => !!siteKey(p));
 
 export function modelFor(p: AiProviderKey): string {
   if (p === "GEMINI") return env("GEMINI_MODEL") || "gemini-3.8-flash";
@@ -74,8 +75,8 @@ function failure(status: number | undefined, message: string): AiFailure {
   return new AiFailure("failed", status);
 }
 
-async function askClaude(model: string, r: AiRequest): Promise<AiResult> {
-  const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), timeout: TIMEOUT_MS, maxRetries: 1 });
+async function askClaude(apiKey: string, model: string, r: AiRequest): Promise<AiResult> {
+  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
   try {
     const res = await client.beta.messages.create({
       model,
@@ -108,8 +109,8 @@ async function askClaude(model: string, r: AiRequest): Promise<AiResult> {
   }
 }
 
-async function askChatGpt(model: string, r: AiRequest): Promise<AiResult> {
-  const client = new OpenAI({ apiKey: env("OPENAI_API_KEY"), timeout: TIMEOUT_MS, maxRetries: 1 });
+async function askChatGpt(apiKey: string, model: string, r: AiRequest): Promise<AiResult> {
+  const client = new OpenAI({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
   try {
     const res = await client.responses.create({
       model,
@@ -148,8 +149,8 @@ const GEMINI_REFUSED: (FinishReason | undefined)[] = [
   FinishReason.SAFETY, FinishReason.PROHIBITED_CONTENT, FinishReason.BLOCKLIST, FinishReason.SPII, FinishReason.RECITATION,
 ];
 
-async function askGemini(model: string, r: AiRequest): Promise<AiResult> {
-  const client = new GoogleGenAI({ apiKey: env("GEMINI_API_KEY"), vertexai: false, httpOptions: { timeout: TIMEOUT_MS } });
+async function askGemini(apiKey: string, model: string, r: AiRequest): Promise<AiResult> {
+  const client = new GoogleGenAI({ apiKey, vertexai: false, httpOptions: { timeout: TIMEOUT_MS } });
   try {
     const res = await client.models.generateContent({
       model,
@@ -181,8 +182,23 @@ async function askGemini(model: string, r: AiRequest): Promise<AiResult> {
   }
 }
 
-export function askAi(provider: AiProviderKey, model: string, request: AiRequest): Promise<AiResult> {
-  if (provider === "GEMINI") return askGemini(model, request);
-  if (provider === "CHATGPT") return askChatGpt(model, request);
-  return askClaude(model, request);
+/** Asks the company about the model, which is free and shows that the key works. */
+export async function checkKey(provider: AiProviderKey, apiKey: string): Promise<void> {
+  const model = modelFor(provider);
+  const timeout = 15_000;
+  try {
+    if (provider === "GEMINI") await new GoogleGenAI({ apiKey, vertexai: false, httpOptions: { timeout } }).models.get({ model });
+    else if (provider === "CHATGPT") await new OpenAI({ apiKey, timeout, maxRetries: 1 }).models.retrieve(model);
+    else await new Anthropic({ apiKey, timeout, maxRetries: 1 }).models.retrieve(model);
+  } catch (e) {
+    if (e instanceof OpenAI.APIError) throw failure(e.status, `${e.code ?? ""} ${e.message}`);
+    if (e instanceof Anthropic.APIError || e instanceof GeminiError) throw failure(e.status, e.message);
+    throw new AiFailure("failed");
+  }
+}
+
+export function askAi(provider: AiProviderKey, apiKey: string, model: string, request: AiRequest): Promise<AiResult> {
+  if (provider === "GEMINI") return askGemini(apiKey, model, request);
+  if (provider === "CHATGPT") return askChatGpt(apiKey, model, request);
+  return askClaude(apiKey, model, request);
 }

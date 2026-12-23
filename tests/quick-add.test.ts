@@ -10,6 +10,7 @@ import * as linkRoute from "@/app/api/self-add-links/[id]/route";
 import * as selfAddRoute from "@/app/api/self-add/[token]/route";
 import * as dismissRoute from "@/app/api/guest-requests/dismiss/route";
 import * as assistantRoute from "@/app/api/assistant/route";
+import * as keyRoute from "@/app/api/assistant/key/route";
 import { getSelfAddForm, listWaiting } from "@/lib/services/requests";
 import { requireAccess } from "@/lib/access";
 import { ADMIN_EMAIL, WEDDING, call, makeUser, resetDb, signInAs } from "./helpers";
@@ -193,7 +194,7 @@ describe("assistant", () => {
 
   const ask = (body: object = {}) => call(assistantRoute.POST, { method: "POST", url: q("/x"), body: { message: "Add Rasheed", draft: [], ...body } });
   const change = { action: "add", row: 0, name: "Rasheed", phone: "9000000001", addWithoutPhone: false, headcount: 5, gents: -1, ladies: -1, kids: -1, category: "friends", location: "Atlantis", invitedTo: ["nikah", "Made up"], notes: "" };
-  const use = (aiProvider: Service) => prisma.eventFunction.update({ where: { id: fnId }, data: { aiEnabled: true, aiProvider } });
+  const use = (aiProvider: Service) => prisma.eventFunction.update({ where: { id: fnId }, data: { aiEnabled: true, aiSiteKey: true, aiProvider } });
   const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
   /** The same answer in each company's own format: 1,000 tokens in and 100 out. */
@@ -231,7 +232,7 @@ describe("assistant", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is off, and only the Super Admin can turn it on or switch the service", async () => {
+  it("is off, and a manager cannot turn it on or switch the service", async () => {
     expect((await ask()).json.code).toBe("AI_OFF");
     const set = (body: object) => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id: fnId }, body });
     signInAs(await addMember("helper@test.local", { role: "FUNCTION_MANAGER" }));
@@ -304,6 +305,102 @@ describe("assistant", () => {
     await prisma.aiUsage.create({ data: { functionId: fnId, membershipId: membership.id, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 5 } });
     expect((await ask()).json.code).toBe("AI_BUDGET");
     expect(net).not.toHaveBeenCalled();
+  });
+
+  describe("an organiser's own key", () => {
+    const OWN = { CLAUDE: "sk-ant-own-key-000000000-CL01", GEMINI: "AIzaOwnKey0000000000000GE01", CHATGPT: "sk-proj-own-key-00000000-GP01" };
+    const setKey = (provider: Service, key = OWN[provider]) => call(keyRoute.PUT, { method: "PUT", url: q("/x"), body: { provider, key } });
+    const set = (body: object) => call(functionRoute.PATCH, { method: "PATCH", url: "/x", params: { id: fnId }, body });
+    const owner = async () => { const u = await addMember("owner@test.local", { role: "OWNER" }); signInAs(u); return u; };
+
+    it.each(SERVICES)("%s: is checked, stored encrypted and used instead of the site's key", async (service, _k, host, header) => {
+      await owner();
+      net.mockImplementation(async () => json({ id: "model", name: "models/x" }));
+      expect((await setKey(service)).json).toEqual({ ok: true });
+      const check = await sent();
+      expect(check.host).toBe(host);
+      expect(check.headers.get(header) ?? check.headers.get("x-api-key")).toContain(OWN[service]);
+      expect(check.url).not.toContain(OWN[service]);
+
+      const saved = await prisma.aiKey.findFirstOrThrow();
+      expect(saved).toMatchObject({ provider: service, ending: OWN[service].slice(-4) });
+      expect(JSON.stringify(saved)).not.toContain(OWN[service]);
+      expect((await set({ aiEnabled: true })).status).toBe(200);
+
+      net.mockReset();
+      answer(service, good);
+      const helper = await addMember("helper@test.local", { role: "CONTRIBUTOR" });
+      signInAs(helper);
+      expect((await ask()).status).toBe(200);
+      const s = await sent();
+      expect(s.headers.get(header) ?? s.headers.get("x-api-key")).toContain(OWN[service]);
+      expect(await prisma.aiUsage.findFirstOrThrow()).toMatchObject({ ownKey: true, functionId: fnId });
+    });
+
+    it("saves nothing when the company refuses it, or it belongs to another company", async () => {
+      await owner();
+      net.mockImplementation(async () => json({ error: { code: 401, message: "bad" } }, 401));
+      for (const service of ["CLAUDE", "GEMINI", "CHATGPT"] as const) {
+        const r = await setKey(service);
+        expect(r.status).toBe(422);
+        expect(JSON.stringify(r.json)).not.toContain(OWN[service]);
+      }
+      net.mockReset();
+      net.mockRejectedValue(new TypeError("fetch failed"));
+      expect((await setKey("GEMINI")).status).toBe(502);
+      net.mockReset();
+      expect((await setKey("GEMINI", OWN.CHATGPT)).json.message).toMatch(/ChatGPT key/);
+      expect((await setKey("CHATGPT", OWN.CLAUDE)).status).toBe(422);
+      expect((await setKey("CLAUDE", "short")).status).toBe(422);
+      expect(net).not.toHaveBeenCalled();
+      expect(await prisma.aiKey.count()).toBe(0);
+    });
+
+    it("never falls back to the site's key unless the site owner allows it", async () => {
+      await owner();
+      expect((await set({ aiEnabled: true })).status).toBe(200);
+      expect((await set({ aiSiteKey: true })).status).toBe(403);
+      expect((await ask()).json.code).toBe("AI_NOT_CONFIGURED");
+      expect(net).not.toHaveBeenCalled();
+      signInAs(admin);
+      expect((await set({ aiSiteKey: true })).status).toBe(200);
+      answer("CLAUDE", good);
+      expect((await ask()).status).toBe(200);
+      expect(await prisma.aiUsage.findFirstOrThrow()).toMatchObject({ ownKey: false });
+    });
+
+    it("has its own monthly limit, separate from the site's", async () => {
+      await owner();
+      net.mockImplementation(async () => json({ id: "model" }));
+      await setKey("CLAUDE");
+      await set({ aiEnabled: true });
+      const membership = await prisma.membership.findFirstOrThrow({ where: { functionId: fnId } });
+      const spend = (ownKey: boolean) => prisma.aiUsage.create({ data: { functionId: fnId, membershipId: membership.id, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 5, ownKey } });
+      await spend(false);
+      net.mockReset();
+      answer("CLAUDE", good);
+      expect((await ask()).status).toBe(200);
+      await spend(true);
+      expect((await ask()).json.code).toBe("AI_BUDGET");
+    });
+
+    it("can be set and removed only by the organiser or the site owner", async () => {
+      net.mockImplementation(async () => json({ id: "model" }));
+      const remove = () => call(keyRoute.DELETE, { method: "DELETE", url: q("/x"), body: { provider: "CLAUDE" } });
+      expect((await setKey("CLAUDE")).status).toBe(200); // the site owner helping
+      signInAs(await addMember("manager@test.local", { role: "FUNCTION_MANAGER" }));
+      expect((await setKey("CLAUDE")).status).toBe(403);
+      expect((await remove()).status).toBe(403);
+      signInAs(await makeUser("outsider@test.local"));
+      expect((await setKey("CLAUDE")).status).toBeGreaterThanOrEqual(403);
+      expect(await prisma.aiKey.count()).toBe(1);
+      await owner();
+      expect((await remove()).status).toBe(200);
+      expect(await prisma.aiKey.count()).toBe(0);
+      await prisma.eventFunction.update({ where: { id: fnId }, data: { planKey: "FREE" } });
+      expect((await setKey("CLAUDE")).status).toBeGreaterThanOrEqual(400);
+      expect(await prisma.aiKey.count()).toBe(0);
+    });
   });
 
   it("refuses strangers", async () => {

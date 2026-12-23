@@ -217,6 +217,7 @@ model EventFunction {
   isListFinalized    Boolean  @default(false)
   aiEnabled          Boolean  @default(false) // names and numbers typed to the assistant leave the app
   aiProvider         AiProvider @default(CLAUDE)
+  aiSiteKey          Boolean  @default(false) // the site owner lets this event use the site's own AI keys
   planKey            String   @default("FREE") // a key from src/lib/plans.ts
   planUntil          DateTime? @db.Date // after this day the event falls back to the free plan
   planRequest        String? // plan the organiser asked for
@@ -252,6 +253,7 @@ model EventFunction {
   selfAddLinks  SelfAddLink[]
   guestRequests GuestRequest[]
   aiUsage       AiUsage[]
+  aiKeys        AiKey[]
   arrangements  Arrangement[]
   messages      GuestMessage[]
   checkIns      CheckIn[]
@@ -523,10 +525,26 @@ model AiUsage {
   inputTokens  Int
   outputTokens Int
   costUsd      Float
+  ownKey       Boolean        @default(false) // paid by the organiser, so not part of the site's limit
   createdAt    DateTime       @default(now())
   function     EventFunction? @relation(fields: [functionId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+}
+
+/// An organiser's own key for the assistant. keyBox is encrypted (src/lib/secret-box.ts).
+model AiKey {
+  id         String        @id @default(cuid())
+  functionId String
+  provider   AiProvider
+  keyBox     String
+  ending     String // last four characters, to recognise the key
+  addedBy    String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  function   EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@unique([functionId, provider])
 }
 
 model ImportBatch {

@@ -11,7 +11,7 @@ export const metadata = { title: "Assistant" };
 export default async function AssistantPage({ params }: { params: Promise<{ functionId: string }> }) {
   const access = await approvedPageAccess((await params).functionId);
   if (!access) return null;
-  const state = assistantState(access);
+  const state = await assistantState(access);
   const closed = access.fn.isListFinalized && access.membership.role === "CONTRIBUTOR";
   return (
     <div className="mx-auto max-w-2xl">
@@ -27,10 +27,12 @@ export default async function AssistantPage({ params }: { params: Promise<{ func
               ? access.perms.canManageSettings
                 ? "The assistant is turned off for this event. You can turn it on in Settings."
                 : "The assistant is turned off for this event. Ask the organiser to turn it on."
-              : `${AI_PROVIDERS[access.fn.aiProvider].label} is not set up on this site yet. It needs an API key, which the README explains.`}
+              : access.perms.canManageSettings
+                ? `${AI_PROVIDERS[access.fn.aiProvider].label} needs an API key first. You can add your own in Settings.`
+                : "The assistant is not ready yet. Ask the organiser to finish setting it up."}
           </p>
           <div className="flex flex-wrap gap-2">
-            {access.perms.canManageSettings && <LinkButton href={`/f/${access.fn.id}/settings`}>Open settings</LinkButton>}
+            {access.perms.canManageSettings && <LinkButton href={`/f/${access.fn.id}/settings?tab=assistant`}>Open settings</LinkButton>}
             <LinkButton variant="secondary" href={`/f/${access.fn.id}/add/many`}>Paste a list instead</LinkButton>
           </div>
         </Card>

@@ -30,6 +30,7 @@ beforeEach(async () => {
     await prisma.whatsAppConnection.create({ data: { functionId: id, phoneNumberId: "1", wabaId: "1", tokenBox: "x", appSecretBox: "x", verifyToken: "x" } });
     await prisma.functionRelative.create({ data: { functionId: id, name: "R", relation: "Aunt", side: "BRIDE" } });
     await prisma.aiUsage.create({ data: { ...base, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 2 } });
+    await prisma.aiKey.create({ data: { functionId: id, provider: "GEMINI", keyBox: "x", ending: "x", addedBy: "A" } });
     return id;
   };
   [a, b] = [await create(), await create()];

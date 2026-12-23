@@ -107,6 +107,7 @@ export const functionUpdateSchema = z.object({
   isListFinalized: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
   aiProvider: z.enum(AI_PROVIDER_KEYS).optional(),
+  aiSiteKey: z.boolean().optional(),
   timeZone: z.string().max(60).refine(isTimeZone, "Choose a time zone from the list").optional(),
   eventStatus: z.enum(["ACTIVE", "POSTPONED", "CANCELLED"]).optional(),
   statusNote: optText(300),
@@ -123,6 +124,11 @@ export const functionUpdateSchema = z.object({
 
 export const profileUpdateSchema = profileSchema.extend({
   relatives: z.array(relativeSchema).max(100).optional(),
+});
+
+export const aiKeyRemoveSchema = z.object({ provider: z.enum(AI_PROVIDER_KEYS) });
+export const aiKeySchema = aiKeyRemoveSchema.extend({
+  key: z.string().trim().regex(/^[\x21-\x7e]{20,400}$/, "That does not look like an API key. Copy the whole key, without spaces."),
 });
 
 // ---------- Sub-functions, categories, locations ----------
