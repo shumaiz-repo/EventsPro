@@ -6,11 +6,12 @@ import { countUnread } from "@/lib/services/invitations";
 import { cn } from "./ui";
 
 /** The pages around invitations. Each person sees the ones they can use. */
-export async function InviteTabs({ access, active }: { access: Access; active: "invitations" | "messages" | "care" | "door" }) {
+export async function InviteTabs({ access, active }: { access: Access; active: "invitations" | "cards" | "messages" | "care" | "door" }) {
   const [ent, unread] = await Promise.all([getEntitlement(prisma, access.fn.id), countUnread(access)]);
   const base = `/f/${access.fn.id}`;
   const tabs = [
     { key: "invitations", href: `${base}/invitations`, label: "Invitations", show: true },
+    { key: "cards", href: `${base}/invitations/cards`, label: "Cards", show: true },
     { key: "messages", href: `${base}/invitations/messages`, label: unread ? `Messages (${unread})` : "Messages", show: access.perms.isManager },
     { key: "care", href: `${base}/care`, label: "Special guests", show: ent.features.has("SPECIAL_CARE") },
     { key: "door", href: `${base}/door`, label: "Check-in", show: access.perms.canCheckIn && ent.features.has("ENTRY_PASS") },

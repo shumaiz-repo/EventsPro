@@ -10,14 +10,14 @@ const A = ({ href, children }: { href: string; children: string }) => (
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="23 December 2026">
+    <LegalPage title="Privacy Policy" updated="24 December 2026">
       <p>EventsPro helps families and hosts plan the guest list of an event. This page explains what information it holds, why, and who can see it.</p>
 
       <Section title="What we collect">
         <List>
           <li><strong>When you sign in with Google:</strong> your name, email address, profile picture and the sign-in details Google gives us. We never see your Google password.</li>
           <li><strong>When you register to run events:</strong> your name, WhatsApp number, city, the kind of event you plan, and our notes about your account. We use these to approve your account and contact you about it.</li>
-          <li><strong>About an event:</strong> its name, date, venue, host and other details the organiser enters.</li>
+          <li><strong>About an event:</strong> its name, date, venue, host and other details the organiser enters, and invitation cards they upload. Anyone who has a card&apos;s link can open that card.</li>
           <li><strong>AI keys:</strong> if an organiser adds their own key for the assistant, we store it encrypted, use it only for that event and never show it again. We also keep the cost of each request, not its text.</li>
           <li><strong>About guests:</strong> name, phone and WhatsApp numbers, place, group, number of people, and notes. The organiser and their helpers enter these, or a guest sends them through a form.</li>
           <li><strong>When a guest replies:</strong> whether they are coming, how many people, messages, and answers to the host&apos;s questions. These can be about food, health needs, travel or a hotel. Guests choose whether to answer them.</li>

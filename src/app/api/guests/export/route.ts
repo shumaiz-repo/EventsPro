@@ -3,7 +3,7 @@ import { requireFunctionId, route } from "@/lib/http";
 import { requireAccess, requireManager } from "@/lib/access";
 import { assertCanExportCsv } from "@/lib/entitlements";
 import { csvResponse, safeFileName, toCsv } from "@/lib/csv";
-import { INVITE_LABEL } from "@/lib/invite-status";
+import { inviteLabel } from "@/lib/invite-status";
 import { filtersFrom, listGuests } from "@/lib/services/guests";
 
 export const GET = route(async (req) => {
@@ -25,7 +25,7 @@ export const GET = route(async (req) => {
       g.ladiesCount ?? "",
       g.kidsCount ?? "",
       g.planStatus,
-      INVITE_LABEL[g.inviteStatus],
+      inviteLabel(g),
       g.addedBy.displayName,
       g.notes ?? "",
       g.createdAt.slice(0, 10),

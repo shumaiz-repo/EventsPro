@@ -7,6 +7,7 @@ import { CAN_UNDO, NOT_INVITED } from "../invite-status";
 import { waNumber } from "../phone";
 import { markInvitedSchema, markSharedSchema, replySchema, sendSchema, type MessageKind } from "../validation";
 import { guestWhere } from "./guests";
+import { cardUrl, findCard } from "./cards";
 import { newToken, rsvpUrl } from "./rsvp";
 import { WhatsAppError, openConnection, sendTemplate, sendText } from "./whatsapp";
 
@@ -24,17 +25,34 @@ const DEFAULT_TEXT: Record<MessageKind, string> = {
 };
 export const DEFAULT_INVITE_TEXT = DEFAULT_TEXT.INVITE;
 
-export function messageText(fn: EventFunction, guest: { name: string }, link: string, kind: MessageKind): string {
-  let text = (kind === "INVITE" && fn.inviteText) || DEFAULT_TEXT[kind];
-  if (!text.includes("{link}")) text += "\n\n{link}";
+const REMINDER_NO_LINK = "Hello {name},\n\nWe have not heard from you yet about {event} on {date}. Please let us know if you can come.\n\n{host}";
+
+/** Takes out the whole paragraph around a link that is not sent, so no "open it here:" is left hanging. */
+function without(text: string, mark: string): string {
+  const parts = text.split(/\n[ \t]*\n/);
+  const rest = parts.filter((p) => !p.includes(mark));
+  return rest.length ? rest.join("\n\n") : text.replaceAll(mark, "").trim();
+}
+
+export function messageText(fn: EventFunction, guest: { name: string }, link: string, kind: MessageKind, card: string | null = null): string {
+  let text = ((kind === "INVITE" && fn.inviteText) || DEFAULT_TEXT[kind]).replace(/\r\n/g, "\n");
+  if (kind === "PASS" || fn.inviteGuestLink) {
+    if (!text.includes("{link}")) text += "\n\n{link}";
+  } else text = kind === "REMINDER" ? REMINDER_NO_LINK : without(text, "{link}");
+  if (!card) text = without(text, "{card}");
+  else if (!text.includes("{card}")) {
+    // Before the signature when there is one.
+    const signed = /\n\n\{host\}\s*$/;
+    text = signed.test(text) ? text.replace(signed, "\n\nInvitation card:\n{card}\n\n{host}") : `${text}\n\nInvitation card:\n{card}`;
+  }
   const values: Record<string, string> = {
-    name: guest.name, event: fn.name, date: niceDate(fn.eventDate), venue: `${fn.venueName}, ${fn.venueCity}`, host: fn.hostName, link,
+    name: guest.name, event: fn.name, date: niceDate(fn.eventDate), venue: `${fn.venueName}, ${fn.venueCity}`, host: fn.hostName, link, card: card ?? "",
   };
-  return text.replace(/\{(name|event|date|venue|host|link)\}/g, (_, k: string) => values[k]);
+  return text.replace(/\{(name|event|date|venue|host|link|card)\}/g, (_, k: string) => values[k]);
 }
 
 /** Invitations open once the organiser has finalised the list, so nobody is invited by mistake. */
-function assertCanInvite(access: Access) {
+export function assertCanInvite(access: Access) {
   if (!access.fn.isListFinalized) throw new ApiError(403, "LIST_NOT_FINAL", "Invitations open when the organiser finalizes the guest list.");
   if (access.fn.eventStatus === "CANCELLED") throw new ApiError(403, "EVENT_CANCELLED", "This event is cancelled.");
 }
@@ -73,19 +91,19 @@ export async function listInvitations(access: Access, f: InviteFilters) {
         // Someone invited by phone can still be sent the invitation itself.
         : g.rsvpStatus === "PENDING" && ![...NOT_INVITED, "MANUAL"].includes(g.inviteStatus) ? "REMINDER"
         : "INVITE";
-      const digits = waNumber(g).replace(/\D/g, "");
       return {
         id: g.id,
         name: g.name,
         isSpecial: g.isSpecial,
         verified: g.planStatus === "VERIFIED",
         inviteStatus: g.inviteStatus,
+        invitedVia: g.invitedVia,
         rsvpStatus: g.rsvpStatus,
         people: g.rsvpHeadcount ?? g.expectedHeadcount,
         optedOut: g.waOptOut,
         link,
         kind,
-        whatsAppUrl: digits ? `https://wa.me/${digits}?text=${encodeURIComponent(messageText(access.fn, g, link, kind))}` : null,
+        hasNumber: !!(g.phoneE164 || waNumber(g)),
       };
     }),
   };
@@ -93,7 +111,7 @@ export async function listInvitations(access: Access, f: InviteFilters) {
 export type InviteRow = Awaited<ReturnType<typeof listInvitations>>["guests"][number];
 
 /** Gives each guest their own secret link the first time it is needed. */
-async function withTokens<T extends Guest>(guests: T[]): Promise<T[]> {
+export async function withTokens<T extends Guest>(guests: T[]): Promise<T[]> {
   const missing = guests.filter((g) => !g.rsvpToken);
   if (!missing.length) return guests;
   for (let i = 0; i < missing.length; i += 10) {
@@ -105,11 +123,11 @@ async function withTokens<T extends Guest>(guests: T[]): Promise<T[]> {
 
 /**
  * For guests who are called or visited. Works before the list is final, because people start phoning early.
- * Undo also covers "opened in WhatsApp", when the message was never sent.
+ * Undo also covers messages someone sent from their own phone.
  */
 export async function markInvited(access: Access, input: unknown) {
-  const { guestIds, invited } = markInvitedSchema.parse(input);
-  const r = await prisma.guest.updateMany({
+  const { guestIds, invited, via } = markInvitedSchema.parse(input);
+  const found = await prisma.guest.findMany({
     where: {
       AND: [
         guestWhere(access, {}),
@@ -117,26 +135,44 @@ export async function markInvited(access: Access, input: unknown) {
         invited ? { planStatus: { not: "EXCLUDED" }, inviteStatus: { in: NOT_INVITED } } : { inviteStatus: { in: CAN_UNDO } },
       ],
     },
-    data: invited ? { inviteStatus: "MANUAL", invitedAt: new Date() } : { inviteStatus: "NOT_STARTED", invitedAt: null },
+    select: { id: true },
   });
-  return { updated: r.count };
+  const ids = found.map((g) => g.id);
+  const updated = await prisma.$transaction(async (tx) => {
+    // Checked again here, so two people marking at once are not both counted.
+    const changed = await tx.guest.updateManyAndReturn({
+      where: { id: { in: ids }, inviteStatus: { in: invited ? NOT_INVITED : CAN_UNDO } },
+      data: invited ? { inviteStatus: "MANUAL", invitedVia: via ?? null, invitedAt: new Date() } : { inviteStatus: "NOT_STARTED", invitedVia: null, invitedAt: null },
+      select: { id: true },
+    });
+    await tx.guestMessage.createMany({
+      data: changed.map((g) => ({
+        functionId: access.fn.id, guestId: g.id, direction: "OUT" as const, kind: invited ? "INVITE" : "UNDO",
+        channel: !invited || !via ? "OTHER" : via === "WHATSAPP" ? "SHARED" : via, body: "", createdByMembershipId: access.membership.id,
+      })),
+    });
+    return changed.length;
+  });
+  return { updated };
 }
 
-/** Someone opened the prepared message in their own WhatsApp. We cannot see whether they pressed Send. */
+/** Someone says they sent the prepared message from their own phone, or called or visited the guest. */
 export async function markShared(access: Access, input: unknown) {
   assertCanInvite(access);
-  const { guestId, kind } = markSharedSchema.parse(input);
+  const { guestId, kind, via, cardId, attach } = markSharedSchema.parse(input);
+  const card = await findCard(access, cardId);
+  const written = via === "WHATSAPP" || via === "SMS";
   const g = await prisma.guest.findFirst({ where: { AND: [guestWhere(access, {}), { id: guestId }] } });
-  if (!g || !g.rsvpToken) throw errors.notFound("Guest not found.");
+  if (!g || (written && !g.rsvpToken)) throw errors.notFound("Guest not found.");
   await prisma.$transaction([
     prisma.guestMessage.create({
       data: {
-        functionId: g.functionId, guestId: g.id, direction: "OUT", kind, channel: "SHARED",
-        body: messageText(access.fn, g, rsvpUrl(g.rsvpToken, access.fn.slug), kind), createdByMembershipId: access.membership.id,
+        functionId: g.functionId, guestId: g.id, direction: "OUT", kind, channel: via === "WHATSAPP" ? "SHARED" : via, cardName: card?.name,
+        body: written ? messageText(access.fn, g, rsvpUrl(g.rsvpToken!, access.fn.slug), kind, card && !attach ? cardUrl(card) : null) : "", createdByMembershipId: access.membership.id,
       },
     }),
     // A confirmed delivery from the connected sender says more than "shared", so it stays.
-    prisma.guest.updateMany({ where: { id: g.id, inviteStatus: { in: [...NOT_INVITED, "MANUAL"] } }, data: { inviteStatus: "SHARED", invitedAt: new Date() } }),
+    prisma.guest.updateMany({ where: { id: g.id, inviteStatus: { in: [...NOT_INVITED, ...CAN_UNDO] } }, data: { inviteStatus: written ? "SHARED" : "MANUAL", invitedVia: via, invitedAt: new Date() } }),
   ]);
   return { ok: true };
 }
@@ -180,7 +216,7 @@ export async function sendFromSender(access: Access, input: unknown): Promise<{ 
         name: g.name, event: access.fn.name, date: niceDate(access.fn.eventDate), venue: `${access.fn.venueName}, ${access.fn.venueCity}`, token: g.rsvpToken!,
       });
       await prisma.guestMessage.create({ data: { ...data, waMessageId, status: "SENT" } });
-      if (kind === "INVITE") await prisma.guest.update({ where: { id: g.id }, data: { inviteStatus: "SENT", invitedAt: new Date() } });
+      if (kind === "INVITE") await prisma.guest.update({ where: { id: g.id }, data: { inviteStatus: "SENT", invitedVia: "WHATSAPP", invitedAt: new Date() } });
       return { ...base, result: "SENT" };
     } catch (e) {
       const reason = e instanceof WhatsAppError ? e.message : "Something went wrong.";

@@ -22,6 +22,7 @@ export interface RsvpSettingsValue {
   askSpecial: string[];
   customQuestions: CustomQuestion[];
   inviteText: string;
+  inviteGuestLink: boolean;
 }
 
 function Toggle({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -112,9 +113,10 @@ export function RsvpSettings({ functionId, initial, features, defaultInviteText,
 
       <Card className="space-y-3">
         <h2 className="font-semibold">Invitation message</h2>
-        <Field label="Text" hint="Used when you invite from your own WhatsApp, in any language. {name}, {event}, {date}, {venue}, {host} and {link} are filled in for each guest.">
+        <Field label="Text" hint="Used when you invite by your own WhatsApp or SMS, in any language. {name}, {event}, {date}, {venue}, {host}, {link} and {card} are filled in for each guest. A chosen card is added at the end when {card} is not in the text.">
           <textarea className={inputCls} rows={9} maxLength={1500} value={v.inviteText} onChange={(e) => set("inviteText", e.target.value)} />
         </Field>
+        <Toggle label="Include the guest's private reply link" hint="Off: the paragraph with {link} is left out. Turn it on when guests should reply online." checked={v.inviteGuestLink} onChange={(x) => set("inviteGuestLink", x)} />
         {v.inviteText !== defaultInviteText && <Button type="button" variant="ghost" onClick={() => set("inviteText", defaultInviteText)}>Use the original text</Button>}
       </Card>
 

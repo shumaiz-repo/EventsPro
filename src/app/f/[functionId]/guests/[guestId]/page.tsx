@@ -5,6 +5,7 @@ import { getCareOptions } from "@/lib/care-options";
 import { ApiError } from "@/lib/http";
 import { approvedPageAccess } from "@/lib/page-access";
 import { getGuest } from "@/lib/services/guests";
+import { inviteHistory } from "@/lib/services/invite-flow";
 import { getRsvpForGuest } from "@/lib/services/rsvp";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
 import { GuestForm } from "@/components/GuestForm";
@@ -22,7 +23,7 @@ export default async function GuestPage({ params }: { params: Promise<{ function
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   });
-  const [subFunctions, categories, locations, care, rsvp] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access), getCareOptions(access), getRsvpForGuest(access, guestId)]);
+  const [subFunctions, categories, locations, care, rsvp, history] = await Promise.all([listSubFunctions(access), listCategories(access), listLocations(access), getCareOptions(access), getRsvpForGuest(access, guestId), inviteHistory(access, guestId)]);
   const canRecord = access.fn.rsvpEnabled && (access.perms.isManager || guest.addedBy.id === access.membership.id);
 
   return (
@@ -31,7 +32,7 @@ export default async function GuestPage({ params }: { params: Promise<{ function
         <ArrowLeft className="size-4" /> Guests
       </Link>
       <PageTitle>{guest.name}</PageTitle>
-      <div className="mb-4"><InvitedCard functionId={functionId} guest={guest} timeZone={access.fn.timeZone} /></div>
+      <div className="mb-4"><InvitedCard functionId={functionId} guest={guest} timeZone={access.fn.timeZone} history={history} canSend={access.fn.isListFinalized && access.fn.eventStatus !== "CANCELLED"} /></div>
       {(canRecord || rsvp.messages.length > 0) && <div className="mb-4"><RsvpPanel key={rsvp.at ?? "none"} functionId={functionId} guestId={guestId} data={rsvp} canRecord={canRecord} /></div>}
       <GuestForm
         functionId={functionId}

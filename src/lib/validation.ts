@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INVITE_VIA } from "./invite-status";
 import { AI_PROVIDER_KEYS } from "./ai-options";
 import { slugProblem } from "./address";
 import { FUNCTION_TYPE_KEYS } from "./presets";
@@ -120,6 +121,7 @@ export const functionUpdateSchema = z.object({
   customQuestions: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,20}$/), label: reqText(2, 160, "Question") })).max(10).optional(),
   passEnabled: z.boolean().optional(),
   inviteText: optText(1500),
+  inviteGuestLink: z.boolean().optional(),
 });
 
 export const profileUpdateSchema = profileSchema.extend({
@@ -298,8 +300,35 @@ export const guestMessageSchema = z.object({ message: reqText(1, 1000, "Message"
 export const MESSAGE_KINDS = ["INVITE", "REMINDER", "PASS"] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
-export const markInvitedSchema = z.object({ guestIds: z.array(z.string()).min(1).max(5000), invited: z.boolean() });
-export const markSharedSchema = z.object({ guestId: z.string().min(1), kind: z.enum(MESSAGE_KINDS) });
+export const markInvitedSchema = z.object({ guestIds: z.array(z.string()).min(1).max(5000), invited: z.boolean(), via: z.enum(INVITE_VIA).optional() });
+export const markSharedSchema = z.object({
+  guestId: z.string().min(1),
+  kind: z.enum(MESSAGE_KINDS),
+  via: z.enum(INVITE_VIA).default("WHATSAPP"),
+  cardId: optText(50),
+  /** The file itself was shared, so its link is not in the message. */
+  attach: z.boolean().default(false),
+});
+export const queueSchema = z.object({
+  guestId: z.string().optional(),
+  categoryId: z.string().optional(),
+  subFunctionId: z.string().optional(),
+  via: z.enum(INVITE_VIA),
+  kind: z.enum(MESSAGE_KINDS).default("INVITE"),
+  cardId: optText(50),
+  attach: z.boolean().default(false),
+});
+export const cardLinkSchema = z.object({
+  name: reqText(1, 80, "Name"),
+  url: z.string().trim().max(1000).transform((s) => (/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`)).refine((s) => {
+    try {
+      const u = new URL(s);
+      return (u.protocol === "https:" || u.protocol === "http:") && u.hostname.includes(".") && !u.username;
+    } catch {
+      return false;
+    }
+  }, "Enter a web link, such as https://example.com/card"),
+});
 export const sendSchema = z.object({
   guestIds: z.array(z.string()).min(1).max(25),
   kind: z.enum(MESSAGE_KINDS),

@@ -111,9 +111,12 @@ What each company does with the data:
 
 ### Inviting guests
 
-1. In Settings → Replies and guests, turn on replies and choose the questions.
+1. Optional: in Settings → Replies and guests, turn on replies and choose the questions.
 2. In Settings → Function, finalize the guest list.
-3. Open Invites and tap "Invite on WhatsApp" next to a guest. WhatsApp opens with the message ready, and you press Send.
+3. Optional: in Invites, Cards, upload the invitation card (PDF or picture, up to 4 MB) or add the link of a digital card.
+4. Open Invites and tap Invite guests. Choose a group, a channel (your WhatsApp, SMS, phone call, in person) and a card. The app then goes through the guests one by one. A guest counts as invited only after you confirm it.
+
+The guest's private reply link is left out of the message unless you turn it on in Settings, Replies and guests. Cards are not part of the Excel backup.
 
 The link in the message starts with `AUTH_URL`. With `localhost` it opens only on your own computer, so put the site online before you invite real guests.
 

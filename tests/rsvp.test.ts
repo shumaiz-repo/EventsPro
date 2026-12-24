@@ -11,6 +11,7 @@ import * as recordRoute from "@/app/api/guests/[id]/rsvp/route";
 import * as rsvpRoute from "@/app/api/rsvp/[token]/route";
 import * as messageRoute from "@/app/api/rsvp/[token]/message/route";
 import * as calendarRoute from "@/app/api/rsvp/[token]/calendar/route";
+import * as queueRoute from "@/app/api/invitations/queue/route";
 import * as sharedRoute from "@/app/api/invitations/shared/route";
 import * as sendRoute from "@/app/api/invitations/send/route";
 import * as replyRoute from "@/app/api/messages/reply/route";
@@ -257,8 +258,11 @@ describe("invitations", () => {
     expect((await post(sharedRoute.POST, { guestId: mine, kind: "INVITE" })).status).toBe(404);
     signInAs(admin);
     const [row] = (await listInvitations(await requireAccess(fnId), { show: "ALL", page: 1 })).guests;
-    expect(row.whatsAppUrl).toMatch(/^https:\/\/wa\.me\/971500000001\?text=/);
-    expect(decodeURIComponent(row.whatsAppUrl!)).toContain(row.link);
+    const queue = async () => (await post(queueRoute.POST, { via: "WHATSAPP" })).json.guests;
+    expect((await queue())[0]).toMatchObject({ number: "+971500000001" });
+    expect((await queue())[0].text).not.toContain("http"); // no link unless the organiser wants it
+    await settings({ inviteGuestLink: true });
+    expect((await queue())[0].text).toContain(row.link);
     expect((await post(sharedRoute.POST, { guestId: mine, kind: "INVITE" })).status).toBe(200);
     expect((await listInvitations(await requireAccess(fnId), { show: "NO_REPLY", page: 1 })).guests[0].kind).toBe("REMINDER");
     await settings({ isListFinalized: false });
@@ -312,14 +316,15 @@ describe("invited by phone", () => {
     const rows = async () => (await listInvitations(await requireAccess(fnId), { show: "ALL", page: 1 })).guests;
     const [row] = await rows();
     expect(row).toMatchObject({ kind: "INVITE", inviteStatus: "MANUAL" });
-    expect(row.whatsAppUrl).toMatch(/^https:\/\/wa\.me\/971500000001\?/);
+    const number = async () => (await post(queueRoute.POST, { guestId: a, via: "WHATSAPP" })).json.guests[0].number;
+    expect(await number()).toBe("+971500000001");
     // A new calling number leaves the link alone. A new WhatsApp number replaces it.
     await patch(a, { phone: "9000000005" });
     expect((await rows())[0].link).toBe(row.link);
     await patch(a, { whatsapp: "" });
     const [now] = await rows();
     expect(now.link).not.toBe(row.link);
-    expect(now.whatsAppUrl).toContain("wa.me/919000000005");
+    expect(await number()).toBe("+919000000005");
   });
 });
 

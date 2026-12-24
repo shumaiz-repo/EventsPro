@@ -95,7 +95,7 @@ export default async function SettingsPage({
         initial={{
           rsvpEnabled: fn.rsvpEnabled, rsvpDeadline: fn.rsvpDeadline?.toISOString().slice(0, 10) ?? "", rsvpLimitToInvited: fn.rsvpLimitToInvited,
           guestMessages: fn.guestMessages, passEnabled: fn.passEnabled, timeZone: fn.timeZone, eventStatus: fn.eventStatus, statusNote: fn.statusNote ?? "",
-          askAll: fn.askAll, askSpecial: fn.askSpecial, customQuestions: customQuestionsOf(fn.customQuestions), inviteText: fn.inviteText ?? "",
+          askAll: fn.askAll, askSpecial: fn.askSpecial, customQuestions: customQuestionsOf(fn.customQuestions), inviteText: fn.inviteText ?? "", inviteGuestLink: fn.inviteGuestLink,
         }}
       />
       </div>

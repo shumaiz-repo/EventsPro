@@ -28,6 +28,7 @@ beforeEach(async () => {
     const link = await prisma.selfAddLink.create({ data: { functionId: id, token: `s-${id}`, createdByMembershipId: guest.addedByMembershipId } });
     await prisma.guestRequest.create({ data: { functionId: id, linkId: link.id, name: "R", phoneRaw: "2" } });
     await prisma.whatsAppConnection.create({ data: { functionId: id, phoneNumberId: "1", wabaId: "1", tokenBox: "x", appSecretBox: "x", verifyToken: "x" } });
+    await prisma.inviteCard.create({ data: { functionId: id, name: "Card", token: `c-${id}`, mime: "image/png", size: 1, data: new Uint8Array([1]) } });
     await prisma.functionRelative.create({ data: { functionId: id, name: "R", relation: "Aunt", side: "BRIDE" } });
     await prisma.aiUsage.create({ data: { ...base, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 2 } });
     await prisma.aiKey.create({ data: { functionId: id, provider: "GEMINI", keyBox: "x", ending: "x", addedBy: "A" } });

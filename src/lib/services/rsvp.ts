@@ -232,7 +232,7 @@ export async function getRsvpForGuest(access: Access, guestId: string) {
     headcount: g.rsvpHeadcount,
     expected: g.expectedHeadcount,
     parts: g.subFunctions.sort((a, b) => a.subFunction.sortOrder - b.subFunction.sortOrder).map((s) => ({ id: s.subFunctionId, name: s.subFunction.name, answer: s.rsvp })),
-    messages: g.messages.map((m) => ({ id: m.id, mine: m.direction === "OUT", body: m.body, at: m.createdAt.toISOString() })),
+    messages: g.messages.filter((m) => m.body).map((m) => ({ id: m.id, mine: m.direction === "OUT", body: m.body, at: m.createdAt.toISOString() })),
   };
 }
 

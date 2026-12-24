@@ -8,6 +8,7 @@ import { CAN_UNDO, isInvited } from "@/lib/invite-status";
 import type { Perms } from "@/lib/access";
 import type { GuestDto, GuestFilters, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure } from "./api";
+import { MarkInvitedSelect } from "./InvitedCard";
 import { RsvpBadge } from "./InviteList";
 import { Badge, Button, Card, Chip, LinkButton, PlanBadge, cn, inputCls } from "./ui";
 
@@ -96,10 +97,10 @@ export function GuestListView({
   };
 
   const setPlan = (planStatus: string) => bulk("/api/guests/verify", { planStatus }, (n) => `${n} updated.`);
-  const setInvited = (invited: boolean) => {
+  const setInvited = (invited: boolean, via?: string) => {
     const asked = selected.size;
     const rest = (n: number) => (n === asked ? "" : invited ? ` ${asked - n} were already invited or are taken off the list.` : ` ${asked - n} were not marked by hand, so nothing changed for them.`);
-    return bulk("/api/invitations/mark", { invited }, (n) => `${n} ${invited ? "marked as invited" : "set back to not invited"}.${rest(n)}`);
+    return bulk("/api/invitations/mark", { invited, via }, (n) => `${n} ${invited ? "marked as invited" : "set back to not invited"}.${rest(n)}`);
   };
 
   const exportHref = `/api/guests/export?functionId=${functionId}&${new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString()}`;
@@ -198,7 +199,7 @@ export function GuestListView({
             <button className="min-h-9 px-1 underline" onClick={() => setSelected(new Set())}>Clear</button>
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1 [&>button]:shrink-0">
-          <Button variant="secondary" disabled={busy} onClick={() => setInvited(true)}>Mark as invited</Button>
+          <MarkInvitedSelect disabled={busy} onPick={(via) => void setInvited(true, via)} />
           {guests.some((g) => selected.has(g.id) && CAN_UNDO.includes(g.inviteStatus)) && <Button variant="secondary" disabled={busy} onClick={() => setInvited(false)}>Undo invited</Button>}
           {perms.canVerify && (
             <>

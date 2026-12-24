@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Copy, MessageCircle, Send, Star } from "lucide-react";
-import { INVITE_LABEL } from "@/lib/invite-status";
+import { Copy, Send, Star } from "lucide-react";
+import { inviteLabel } from "@/lib/invite-status";
 import type { InviteFilters, InviteRow } from "@/lib/services/invitations";
 import type { MessageKind } from "@/lib/validation";
 import { api, ApiFailure } from "./api";
 import { useToast } from "./Feedback";
-import { MarkInvitedButton } from "./InvitedCard";
-import { Badge, Button, Card, cn, inputCls } from "./ui";
+import { MarkInvited } from "./InvitedCard";
+import { Badge, Button, Card, LinkButton, cn, inputCls } from "./ui";
 
 const SHOW = [["ALL", "Everyone"], ["NOT_INVITED", "Not invited"], ["NO_REPLY", "No reply"], ["YES", "Coming"], ["MAYBE", "Not sure"], ["NO", "Not coming"]] as const;
 const ACTION: Record<MessageKind, string> = { INVITE: "Invite", REMINDER: "Remind", PASS: "Send pass" };
@@ -22,12 +22,14 @@ export function RsvpBadge({ status }: { status: string }) {
   return null;
 }
 
-export function InviteList({ functionId, list, filters, canBulk }: {
+export function InviteList({ functionId, list, filters, canBulk, showLink, replies }: {
   functionId: string;
   list: { total: number; pages: number; guests: InviteRow[] };
   filters: InviteFilters;
   /** A manager with a connected sender. */
   canBulk: boolean;
+  showLink: boolean;
+  replies: boolean;
 }) {
   const router = useRouter();
   const { toast, toastNode } = useToast();
@@ -51,13 +53,6 @@ export function InviteList({ functionId, list, filters, canBulk }: {
     if (!n.delete(id)) n.add(id);
     return n;
   });
-
-  const shared = (g: InviteRow) => {
-    // The link itself opens WhatsApp. This only notes it, and must not hold it up.
-    void fetch(`/api/invitations/shared?functionId=${functionId}`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ guestId: g.id, kind: g.kind }) })
-      .then(() => router.refresh())
-      .catch(() => {});
-  };
 
   const send = async () => {
     const ids = [...picked];
@@ -91,7 +86,7 @@ export function InviteList({ functionId, list, filters, canBulk }: {
           <input aria-label="Find a guest" className={inputCls} placeholder="Find by name or phone, then press Enter" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
         <div className="-mx-3 flex gap-1 overflow-x-auto px-3">
-          {SHOW.map(([k, label]) => (
+          {SHOW.filter(([k]) => replies || k === "ALL" || k === "NOT_INVITED" || k === filters.show).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={filters.show === k} onClick={() => go({ show: k })} className={cn("min-h-10 shrink-0 rounded-full px-3 text-sm font-medium", filters.show === k ? "bg-brand-50 text-brand-800" : "text-stone-600")}>{label}</button>
           ))}
         </div>
@@ -108,7 +103,7 @@ export function InviteList({ functionId, list, filters, canBulk }: {
             </select>
             <Button disabled={!picked.size || !agreed || !!progress} onClick={() => void send()}><Send className="size-4" /> {progress ?? `Send to ${picked.size}`}</Button>
           </div>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> These guests agreed to get WhatsApp messages about this event. WhatsApp requires this and charges for each message.</label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> These guests agreed to get WhatsApp messages about this event. WhatsApp requires this and charges for each message. Your approved message is sent, with the guest&apos;s reply link and without a card.</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={again} onChange={(e) => setAgain(e.target.checked)} /> Also send to guests who already got it</label>
         </Card>
       )}
@@ -127,19 +122,16 @@ export function InviteList({ functionId, list, filters, canBulk }: {
             <div className="min-w-0 flex-1">
               <Link href={`/f/${functionId}/guests/${g.id}`} className="font-semibold hover:underline">{g.name}</Link>
               {g.isSpecial && <Star aria-label="Special guest" className="ml-1 inline size-4 fill-gold-500 text-gold-500" />}
-              <div className="text-sm text-stone-500">{INVITE_LABEL[g.inviteStatus]}{g.rsvpStatus === "YES" && `, ${g.people} people`}{!g.verified && ", not verified"}</div>
+              <div className="text-sm text-stone-500">{inviteLabel(g)}{g.rsvpStatus === "YES" && `, ${g.people} people`}{!g.verified && ", not verified"}</div>
               {g.optedOut && <div className="text-sm text-red-700">Asked not to get messages</div>}
             </div>
             <RsvpBadge status={g.rsvpStatus} />
           </div>
           <div className="flex flex-wrap gap-2">
-            {g.whatsAppUrl && !g.optedOut ? (
-              <a href={g.whatsAppUrl} target="_blank" rel="noreferrer" onClick={() => shared(g)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold hover:bg-stone-100">
-                <MessageCircle className="size-4" /> {ACTION[g.kind]} on WhatsApp
-              </a>
-            ) : !g.whatsAppUrl && <Link href={`/f/${functionId}/guests/${g.id}`} className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-700 underline">Add a number</Link>}
-            <MarkInvitedButton functionId={functionId} guest={g} onDone={toast} />
-            <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(g.link).then(() => toast("Link copied"))}><Copy className="size-4" /> Copy link</Button>
+            {g.hasNumber ? <LinkButton variant="secondary" href={`/f/${functionId}/invitations/send?guest=${g.id}&kind=${g.kind === "REMINDER" && !replies ? "INVITE" : g.kind}`}><Send className="size-4" /> {g.kind === "REMINDER" && !replies ? "Send again" : ACTION[g.kind]}</LinkButton>
+              : <Link href={`/f/${functionId}/guests/${g.id}`} className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-700 underline">Add a number</Link>}
+            <MarkInvited functionId={functionId} guest={g} onDone={toast} />
+            {showLink && <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(g.link).then(() => toast("Link copied"))}><Copy className="size-4" /> Copy link</Button>}
           </div>
         </Card>
       ))}

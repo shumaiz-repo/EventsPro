@@ -62,6 +62,7 @@ export function toGuestDto(access: Access, g: GuestWithRefs) {
     rsvpStatus: g.rsvpStatus,
     rsvpHeadcount: g.rsvpHeadcount,
     inviteStatus: g.inviteStatus,
+    invitedVia: g.invitedVia,
     invitedAt: g.invitedAt?.toISOString() ?? null,
     possibleDuplicateOfId: g.possibleDuplicateOfId,
     createdAt: g.createdAt.toISOString(),
@@ -358,6 +359,7 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
       update.waOptOut = false;
       if (g.inviteStatus !== "MANUAL") {
         update.inviteStatus = "NOT_STARTED";
+        update.invitedVia = null;
         update.invitedAt = null;
       }
     }

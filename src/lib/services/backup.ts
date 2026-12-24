@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { requireSettings, type Access } from "../access";
 import { safeFileName } from "../csv";
 import { arrangementLabel, customQuestionsOf, describePreferences, type Preferences } from "../preferences";
+import { VIA_LABEL, type InviteVia } from "../invite-status";
 import { getFunctionType } from "../presets";
 import { waNumber } from "../phone";
 import { TEMPLATE_HEADERS } from "./import";
@@ -13,7 +14,7 @@ import { TEMPLATE_HEADERS } from "./import";
 const RSVP = { PENDING: "No reply", YES: "Yes", NO: "No", MAYBE: "Maybe" } as const;
 const PLAN = { DRAFT: "Draft", VERIFIED: "Verified", EXCLUDED: "Excluded" } as const;
 const INVITE = { NOT_STARTED: "Not sent", MANUAL: "By phone or in person", SHARED: "Shared", SENDING: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Failed" } as const;
-const VIA: Record<string, string> = { WEB: "Invitation page", WHATSAPP: "WhatsApp", ORGANISER: "Entered by the team", SHARED: "Shared from a phone" };
+const VIA: Record<string, string> = { WEB: "Invitation page", WHATSAPP: "WhatsApp", ORGANISER: "Entered by the team", SHARED: "Own WhatsApp", SMS: "SMS", CALL: "Phone call", IN_PERSON: "In person or card", OTHER: "Marked by hand" };
 const TASK = { NEW: "To do", IN_PROGRESS: "In progress", ARRANGED: "Arranged", CANCELLED: "Not needed" } as const;
 const ROLE = { SUPER_ADMIN: "Super Admin", OWNER: "Organiser", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
 const MEMBER = { PENDING: "Waiting", APPROVED: "Approved", BLOCKED: "Blocked" } as const;
@@ -79,7 +80,7 @@ export async function buildBackup(access: Access) {
       ["Plan status", 12], ["Special guest", 13], ["Invitation", 22], ["Invited at", 17],
       ["Reply", 10], ["Replied at", 17], ["Replied through", 20], ["People coming", 14], ["Gents coming", 13], ["Ladies coming", 13], ["Kids coming", 12],
       ...subs.map((s): [string, number] => [`Reply for ${s.name}`, 18]),
-      ["Preferences", 50], ["Added by", 18], ["Added at", 17],
+      ["Preferences", 50], ["Added by", 18], ["Added at", 17], ["Invited through", 20],
     ],
     guests.map((g) => {
       const invited = new Map(g.subFunctions.map((s) => [s.subFunctionId, s.rsvp]));
@@ -90,14 +91,14 @@ export async function buildBackup(access: Access) {
         RSVP[g.rsvpStatus], at(g.rsvpAt), g.rsvpVia ? (VIA[g.rsvpVia] ?? g.rsvpVia) : "", g.rsvpHeadcount, g.rsvpGents, g.rsvpLadies, g.rsvpKids,
         ...subs.map((s) => (invited.has(s.id) ? RSVP[invited.get(s.id)!] : "Not invited")),
         describePreferences((g.preferences ?? {}) as Preferences, custom).map((l) => `${l.label}: ${l.value}`).join("\n"),
-        g.addedBy.displayName, at(g.createdAt),
+        g.addedBy.displayName, at(g.createdAt), VIA_LABEL[g.invitedVia as InviteVia] ?? "",
       ];
     }),
   );
   for (const c of [2, 3]) list.getColumn(c).numFmt = "@";
 
-  addSheet(wb, "Messages", [["Date", 17], ["Guest", 28], ["Phone", 20], ["Direction", 14], ["Through", 20], ["Message", 80], ["Status", 14]],
-    messages.map((m) => [at(m.createdAt), m.guest.name, m.guest.phoneRaw, m.direction === "IN" ? "From guest" : "To guest", VIA[m.channel] ?? m.channel, m.body, m.status]));
+  addSheet(wb, "Messages", [["Date", 17], ["Guest", 28], ["Phone", 20], ["Direction", 14], ["Through", 20], ["Message", 80], ["Status", 14], ["Card", 24]],
+    messages.map((m) => [at(m.createdAt), m.guest.name, m.guest.phoneRaw, m.direction === "IN" ? "From guest" : "To guest", VIA[m.channel] ?? m.channel, m.body || (m.kind === "UNDO" ? "Set back to not invited" : m.kind === "INVITE" ? "Invited" : ""), m.status, m.cardName]));
   addSheet(wb, "Special guest tasks", [["Guest", 28], ["Phone", 20], ["To arrange", 26], ["Status", 14], ["Given to", 20], ["Team note", 40], ["Note to guest", 40], ["Created", 17]],
     arrangements.map((a) => [a.guest.name, a.guest.phoneRaw, arrangementLabel(a.type), TASK[a.status], a.assignee?.displayName, a.note, a.guestNote, at(a.createdAt)]));
   addSheet(wb, "Check-ins", [["Time", 17], ["Guest", 28], ["Phone", 20], ["For", 22], ["People", 10], ["Checked in by", 20]],

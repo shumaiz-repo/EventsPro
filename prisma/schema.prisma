@@ -234,6 +234,7 @@ model EventFunction {
   customQuestions    Json? // [{ id, label }]
   passEnabled        Boolean  @default(false)
   inviteText         String?
+  inviteGuestLink    Boolean  @default(false) // put the guest's private reply link in invitations
   driveBackupAt      DateTime? // last copy saved in an organiser's own Google Drive
   driveBackupBy      String?
   driveBackupUrl     String?
@@ -259,6 +260,7 @@ model EventFunction {
   messages      GuestMessage[]
   checkIns      CheckIn[]
   whatsApp      WhatsAppConnection?
+  cards         InviteCard[]
 
   @@map("Function")
 }
@@ -433,6 +435,7 @@ model Guest {
   preferredChannel      Channel?
   inviteMeta            Json?
   invitedAt             DateTime?
+  invitedVia            String? // WHATSAPP, SMS, CALL or IN_PERSON (src/lib/invite-status.ts)
   isSpecial             Boolean            @default(false)
   preferences           Json?
   askExtra              String[]           @default([])
@@ -594,8 +597,9 @@ model GuestMessage {
   functionId            String
   guestId               String
   direction             MessageDirection
-  kind                  String // INVITE, REMINDER, PASS, REPLY, MESSAGE
-  channel               String // WEB, WHATSAPP or SHARED (opened in the sender's own WhatsApp)
+  kind                  String // INVITE, REMINDER, PASS, REPLY, MESSAGE, UNDO
+  channel               String // WEB, WHATSAPP (connected sender), SHARED (someone's own WhatsApp), SMS, CALL, IN_PERSON or OTHER
+  cardName              String?
   body                  String
   waMessageId           String?          @unique
   status                String?
@@ -629,6 +633,23 @@ model CheckIn {
 }
 
 /// One event's WhatsApp Business sender. The two secrets are encrypted (src/lib/secret-box.ts).
+/// An invitation card: a file kept here, or a link to a card elsewhere.
+model InviteCard {
+  id                    String        @id @default(cuid())
+  functionId            String
+  name                  String
+  url                   String? // a digital card on another site; then there is no file
+  token                 String        @unique
+  mime                  String?
+  size                  Int?
+  data                  Bytes?
+  createdByMembershipId String?
+  createdAt             DateTime      @default(now())
+  function              EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([functionId])
+}
+
 model WhatsAppConnection {
   id            String        @id @default(cuid())
   functionId    String        @unique

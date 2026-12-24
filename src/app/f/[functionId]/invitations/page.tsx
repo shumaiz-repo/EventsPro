@@ -1,8 +1,10 @@
 import { approvedPageAccess } from "@/lib/page-access";
 import { inviteFiltersFrom, listInvitations } from "@/lib/services/invitations";
+import { inviteOverview } from "@/lib/services/invite-flow";
 import { rsvpSummary } from "@/lib/services/rsvp";
 import { senderReady } from "@/lib/services/whatsapp";
 import { InviteList } from "@/components/InviteList";
+import { InviteOverview } from "@/components/InviteOverview";
 import { InviteTabs } from "@/components/InviteTabs";
 import { Card, LinkButton } from "@/components/ui";
 
@@ -17,7 +19,7 @@ export default async function InvitationsPage({ params, searchParams }: {
   const access = await approvedPageAccess(functionId);
   if (!access) return null;
   const { fn, perms } = access;
-  const summary = await rsvpSummary(access);
+  const [summary, overview] = await Promise.all([rsvpSummary(access), inviteOverview(access)]);
   const replied = summary.total.YES + summary.total.NO + summary.total.MAYBE;
   const filters = inviteFiltersFrom(await searchParams);
   const canSend = fn.isListFinalized && fn.eventStatus !== "CANCELLED";
@@ -26,7 +28,8 @@ export default async function InvitationsPage({ params, searchParams }: {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <InviteTabs access={access} active="invitations" />
-      {(canSend || replied > 0) && (
+      {overview.total > 0 && <InviteOverview functionId={functionId} data={overview} canSend={canSend} />}
+      {((canSend && fn.rsvpEnabled) || replied > 0) && (
         <Card className="space-y-4">
           <dl className="grid grid-cols-4 gap-2">
             {([["Coming", summary.total.YES], ["Not sure", summary.total.MAYBE], ["Not coming", summary.total.NO], ["No reply", summary.total.PENDING]] as const).map(([label, n]) => (
@@ -46,22 +49,16 @@ export default async function InvitationsPage({ params, searchParams }: {
           )}
         </Card>
       )}
-      {!fn.rsvpEnabled && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-stone-700">Replies are off. Guests can open the invitation but cannot confirm.</p>
-          {perms.canManageSettings && <LinkButton variant="secondary" href={`/f/${functionId}/settings?tab=rsvp`}>Turn on replies</LinkButton>}
-        </Card>
-      )}
       {fn.eventStatus === "CANCELLED" ? (
         <Card className="text-stone-700">This event is cancelled, so no invitations can be sent.</Card>
       ) : !list ? (
         <Card className="space-y-3 py-8 text-center">
-          <h1 className="text-lg font-semibold">Finalize the guest list first</h1>
-          <p className="mx-auto max-w-md text-sm text-stone-600">Invitations open once the organiser has finalized the list. Each helper can then invite the guests they added.</p>
+          <h2 className="text-lg font-semibold">Finalize the guest list first</h2>
+          <p className="mx-auto max-w-md text-sm text-stone-600">Invitations open once the organiser has finalized the list. Each helper can then invite the guests they added. You can already mark guests as invited in the guest list.</p>
           {perms.canManageSettings && <LinkButton href={`/f/${functionId}/settings`}>Open settings</LinkButton>}
         </Card>
       ) : (
-        <InviteList key={`${filters.show}-${filters.page}-${filters.q ?? ""}`} functionId={functionId} list={list} filters={filters} canBulk={perms.isManager && connected} />
+        <InviteList key={`${filters.show}-${filters.page}-${filters.q ?? ""}`} functionId={functionId} list={list} filters={filters} canBulk={perms.isManager && connected} showLink={fn.inviteGuestLink} replies={fn.rsvpEnabled} />
       )}
     </div>
   );
