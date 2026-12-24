@@ -252,6 +252,30 @@ describe("duplicates, finalization and editing", () => {
     expect(forced.json.guest.possibleDuplicateOfId).toBeTruthy();
   });
 
+  it("asks when the name and category are the same, whoever added the first one", async () => {
+    const [father, mother] = [catId("Father's Family"), catId("Mother's Family")];
+    const { user } = await addMember("c@test.local"); // may not browse or search names
+    await addGuest(admin, { name: "Shabeer", phone: "9847000001", subFunctionIds: [mainId()], categoryId: father });
+    const add = (body: object) => addGuest(user, { name: "Shabeer", subFunctionIds: [mainId()], ...body });
+
+    const dup = await add({ name: " shabeer ", phone: "9847000002", categoryId: father });
+    expect(dup.status).toBe(409);
+    expect(dup.json).toMatchObject({ by: "NAME", message: "Shabeer is already in Father's Family, added by Super Admin." });
+    expect(dup.json.existing.phone).toBeUndefined();
+    expect((await add({ categoryId: father })).status).toBe(409); // without a number too
+    expect((await add({ categoryId: mother })).status).toBe(200);
+    expect((await add({ name: "Shabeer K", categoryId: father })).status).toBe(200);
+
+    // Added anyway, then told apart later.
+    const twin = (await add({ categoryId: father, force: true })).json.guest;
+    expect(twin.possibleDuplicateOfId).toBeTruthy();
+    const patch = (body: object) => call(guestRoute.PATCH, { method: "PATCH", url: q("/x"), params: { id: twin.id }, body });
+    expect((await patch({ name: "Shabeer", categoryId: father, phone: "", notes: "Cousin" })).status).toBe(200); // nothing new to ask about
+    expect((await patch({ name: "Shabeer K" })).status).toBe(409);
+    const renamed = await patch({ name: "Shabeer Ali" });
+    expect(renamed.json.guest.possibleDuplicateOfId).toBeNull();
+  });
+
   it("blocks contributor adds when the list is finalized", async () => {
     const { user } = await addMember("c@test.local");
     const manager = await addMember("m@test.local", "APPROVED", { role: "FUNCTION_MANAGER" });

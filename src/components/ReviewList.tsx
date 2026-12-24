@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Trash2, Users } from "lucide-react";
+import { duplicateMessage } from "@/lib/duplicates";
 import type { ParsedContact } from "@/lib/contacts";
 import type { PreviewRow } from "@/lib/services/import";
 import { api, ApiFailure, useAction } from "./api";
@@ -280,7 +281,8 @@ export function ReviewList({
                 {!expanded && r.whatsapp && <p className="pl-8 text-sm text-stone-600">WhatsApp: {r.whatsapp}</p>}
                 {c?.status === "DUPLICATE" && (
                   <div className="ml-8 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
-                    {c.duplicateOf ? `Already on the list: ${c.duplicateOf.name}, added by ${c.duplicateOf.addedByDisplayName}.` : "The same person is higher up in this list."}
+                    {c.duplicateOf ? duplicateMessage(c.duplicateOf, c.sameBy!) : c.sameBy === "NAME" ? "The same name and category is higher up in this list." : "The same number is higher up in this list."}
+                    {c.sameBy === "NAME" && !c.addNumberTo && " If this is someone else, add an initial or a second name."}
                     {c.addNumberTo && <> They have no number yet. <a className="font-medium underline" href={`/f/${lists.functionId}/guests/${c.addNumberTo}`} target="_blank" rel="noreferrer">Open them to add it</a></>}
                     <label className="mt-1 flex min-h-10 items-center gap-2 font-medium">
                       <input type="checkbox" className="size-5" checked={r.addAnyway} onChange={(e) => update(r.key, { addAnyway: e.target.checked })} /> Add anyway

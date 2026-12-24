@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { duplicateMessage } from "@/lib/duplicates";
 import type { PreviewRow, RowStatus } from "@/lib/services/import";
 import { api, useAction } from "./api";
 import { SaveError } from "./Feedback";
@@ -175,9 +176,9 @@ export function ImportWizard({ functionId }: { functionId: string }) {
                       {r.errors.map((e, i) => (
                         <div key={i} className="text-red-700">{e.column}: {e.message}</div>
                       ))}
-                      {r.duplicateOf && <div>Already added by {r.duplicateOf.addedByDisplayName} — {r.duplicateOf.name}</div>}
+                      {r.duplicateOf && <div>{duplicateMessage(r.duplicateOf, r.sameBy!)}</div>}
                       {r.addNumberTo && <a className="font-medium text-brand-700 underline" href={`/f/${functionId}/guests/${r.addNumberTo}`} target="_blank" rel="noreferrer">They have no number yet. Open them to add it</a>}
-                      {r.duplicateOfRow && <div>Same person as row {r.duplicateOfRow}</div>}
+                      {r.duplicateOfRow && <div>{r.sameBy === "NAME" ? "Same name and category as row" : "Same number as row"} {r.duplicateOfRow}</div>}
                       {r.status === "DUPLICATE" && (
                         <label className="mt-1 flex items-center gap-1 font-medium">
                           <input type="checkbox" className="size-4" checked={addAnyway.has(r.rowNumber)}

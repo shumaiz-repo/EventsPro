@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
+import { duplicateMessage, sameNameMatch, type SameBy } from "../duplicates";
 import { normalizePhone, numberColumns, waNumber } from "../phone";
 import { assertCanAddGuests } from "../entitlements";
 import { categoryKey, cleanName } from "../presets";
 import { parseCsv, toCsv } from "../csv";
 import type { BulkRow } from "@/lib/validation";
-import { NO_NUMBER, canEditGuest, computeHeadcount, guestInclude, likeText, minimalCard, namesSeenBy, type MinimalCard } from "./guests";
+import { canEditGuest, computeHeadcount, guestInclude, minimalCard, seesNameOf, type MinimalCard } from "./guests";
 
 export const TEMPLATE_HEADERS = [
   "Name", "Phone", "WhatsApp", "Category", "Location", "Invited To", "Headcount", "Gents", "Ladies", "Kids", "Notes",
@@ -164,6 +164,8 @@ export interface PreviewRow {
   kids: number | null;
   notes: string | null;
   duplicateOf: MinimalCard | null;
+  /** Why it looks like the same person. */
+  sameBy: SameBy | null;
   /** The saved guest, when they have no number yet and this row does. */
   addNumberTo: string | null;
   duplicateOfRow: number | null;
@@ -172,9 +174,6 @@ export interface PreviewRow {
 interface ResolvedRow extends PreviewRow {
   raw: string[];
   numbers: ReturnType<typeof numberColumns>;
-  /** What this row is found by, and what it looks for among guests and earlier rows. */
-  ownKeys: string[];
-  lookKeys: string[];
   subFunctionIds: string[];
   categoryId: string | null;
   locationId: string | null;
@@ -187,16 +186,30 @@ function parseCount(v: string | undefined): number | null | "bad" {
   return Number(s);
 }
 
-/**
- * Guests are the same person when either number matches. Without a number on one side, the name is compared.
- * "bare:" is a guest who has no number yet.
- */
-function personKeys(name: string, n: { phoneMatchKey: string; waMatchKey: string | null }) {
-  const who = name.trim().toLowerCase();
-  const numbers = [n.phoneMatchKey, n.waMatchKey].filter((k): k is string => !!k);
-  return numbers.length
-    ? { own: [...numbers, `name:${who}`], look: [...numbers, `bare:${who}`] }
-    : { own: [`name:${who}`, `bare:${who}`], look: [`name:${who}`] };
+type Numbers = { phoneMatchKey: string; waMatchKey: string | null };
+const numberKeys = (n: Numbers) => [n.phoneMatchKey, n.waMatchKey].filter((k): k is string => !!k);
+
+/** Finds the first person with the same number, or the same name and category. */
+class PeopleIndex<T> {
+  private byNumber = new Map<string, T>();
+  private byName = new Map<string, { item: T; category: string | null; hasNumber: boolean }[]>();
+
+  add(item: T, name: string, n: Numbers, category: string | null) {
+    const keys = numberKeys(n);
+    for (const k of keys) if (!this.byNumber.has(k)) this.byNumber.set(k, item);
+    const who = name.toLowerCase();
+    this.byName.set(who, [...(this.byName.get(who) ?? []), { item, category, hasNumber: keys.length > 0 }]);
+  }
+
+  find(name: string, n: Numbers, category: string | null, mayTell: (item: T) => boolean): { item: T; by: SameBy } | null {
+    const keys = numberKeys(n);
+    for (const k of keys) if (this.byNumber.has(k)) return { item: this.byNumber.get(k)!, by: "NUMBER" };
+    const same = this.byName.get(name.toLowerCase())?.find((p) => {
+      const match = sameNameMatch({ category, hasNumber: keys.length > 0 }, p);
+      return match === "SURE" || (match === "MAYBE" && mayTell(p.item));
+    });
+    return same ? { item: same.item, by: "NAME" } : null;
+  }
 }
 
 /** `bulk` holds what the review screen knows beyond the text columns, one entry per data row. */
@@ -249,7 +262,6 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
     const wa = waRaw ? normalizePhone(waRaw, access.fn.defaultCountryCode) : null;
     if (wa && !wa.valid) err("whatsapp", "Not a valid WhatsApp number.");
     const numbers = numberColumns(phone, wa);
-    const keys = personKeys(name, numbers);
 
     const invitedNames = get("invitedTo").split(/[;,\n]/).map((s) => s.trim()).filter(Boolean);
     const subFunctionIds: string[] = [];
@@ -307,8 +319,6 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
       phone: phoneRaw,
       whatsapp: numbers.waRaw ?? "",
       numbers,
-      ownKeys: keys.own,
-      lookKeys: keys.look,
       category: cat?.name ?? (catName || null),
       newCategory: !!catName && !cat,
       categoryId: cat?.id ?? null,
@@ -322,47 +332,51 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
       kids: hc.kidsCount,
       notes,
       duplicateOf: null,
+      sameBy: null,
       addNumberTo: null,
       duplicateOfRow: null,
     };
   });
 
   // Duplicates against the database, then against earlier rows in the same file.
-  const valid = resolved.filter((r) => r.status !== "ERROR");
-  const keys = [...new Set(valid.flatMap((r) => [r.numbers.phoneMatchKey, r.numbers.waMatchKey]).filter((k): k is string => !!k))];
-  const names = [...new Set(valid.filter((r) => !r.numbers.phoneMatchKey && !r.numbers.waMatchKey).map((r) => r.name))];
-  const load = (where: Prisma.GuestWhereInput) =>
-    prisma.guest.findMany({ where: { AND: [where, { functionId, deletedAt: null }] }, include: guestInclude, orderBy: { createdAt: "asc" } });
-  const [sameNumber, sameName, bare] = await Promise.all([
-    keys.length ? load({ OR: [{ phoneMatchKey: { in: keys } }, { waMatchKey: { in: keys } }] }) : [],
-    names.length ? load({ OR: names.map((n) => ({ name: { equals: likeText(n), mode: "insensitive" as const } })), ...namesSeenBy(access) }) : [],
-    keys.length ? load({ ...NO_NUMBER, ...namesSeenBy(access) }) : [],
-  ]);
-  const existingByKey = new Map<string, (typeof sameNumber)[number]>();
-  const know = (key: string, g: (typeof sameNumber)[number]) => {
-    if (!existingByKey.has(key)) existingByKey.set(key, g);
-  };
-  // Names come only from the two lists this person may see.
-  for (const g of sameNumber) for (const k of personKeys(g.name, g).own) if (!k.startsWith("name:")) know(k, g);
-  for (const g of [...sameName, ...bare]) for (const k of personKeys(g.name, g).own) if (k.includes(":")) know(k, g);
-  const firstRowByKey = new Map<string, number>();
+  // Numbers are compared first, then the name together with the category (see src/lib/duplicates.ts).
+  const saved = await prisma.guest.findMany({
+    where: { functionId, deletedAt: null },
+    select: { id: true, name: true, phoneMatchKey: true, waMatchKey: true, phoneE164: true, waE164: true, addedByMembershipId: true, category: { select: { nameKey: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const people = new PeopleIndex<(typeof saved)[number]>();
+  for (const g of saved) people.add(g, g.name, g, g.category?.nameKey ?? null);
+  const above = new PeopleIndex<ResolvedRow>();
+  const matches = new Map<ResolvedRow, (typeof saved)[number]>();
   for (const r of resolved) {
     if (r.status === "ERROR") continue;
-    const dbMatch = r.lookKeys.map((k) => existingByKey.get(k)).find(Boolean);
-    const rowMatch = r.lookKeys.map((k) => firstRowByKey.get(k)).find(Boolean);
-    if (dbMatch) {
+    const category = r.category ? categoryKey(r.category) : null;
+    const inList = people.find(r.name, r.numbers, category, (g) => seesNameOf(access, g));
+    const inFile = inList ? null : above.find(r.name, r.numbers, category, () => true);
+    if (inList) {
       r.status = "DUPLICATE";
-      r.duplicateOf = minimalCard(dbMatch);
-      if (!waNumber(dbMatch) && waNumber(r.numbers) && canEditGuest(access, dbMatch)) r.addNumberTo = dbMatch.id;
-    } else if (rowMatch) {
+      r.sameBy = inList.by;
+      matches.set(r, inList.item);
+    } else if (inFile) {
       r.status = "DUPLICATE";
-      r.duplicateOfRow = rowMatch;
-    } else for (const k of r.ownKeys) if (!firstRowByKey.has(k)) firstRowByKey.set(k, r.rowNumber);
+      r.sameBy = inFile.by;
+      r.duplicateOfRow = inFile.item.rowNumber;
+    } else above.add(r, r.name, r.numbers, category);
+  }
+  if (matches.size) {
+    const cards = await prisma.guest.findMany({ where: { id: { in: [...new Set([...matches.values()].map((g) => g.id))] } }, include: guestInclude });
+    const byId = new Map(cards.map((g) => [g.id, g]));
+    for (const [r, { id }] of matches) {
+      const g = byId.get(id)!;
+      r.duplicateOf = minimalCard(g);
+      if (!waNumber(g) && waNumber(r.numbers) && canEditGuest(access, g)) r.addNumberTo = g.id;
+    }
   }
   return { header, rows: resolved };
 }
 
-function publicRow({ raw: _raw, numbers: _n, ownKeys: _o, lookKeys: _k, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
+function publicRow({ raw: _raw, numbers: _n, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
   return rest;
 }
 
@@ -500,8 +514,8 @@ export async function commitImport(access: Access, fileName: string, rows: strin
           r.status === "ERROR"
             ? r.errors.map((e) => `${e.column}: ${e.message}`).join(" ")
             : r.duplicateOf
-              ? `Already added by ${r.duplicateOf.addedByDisplayName}`
-              : `Same person as row ${r.duplicateOfRow}`,
+              ? duplicateMessage(r.duplicateOf, r.sameBy!)
+              : r.sameBy === "NAME" ? `Same name and category as row ${r.duplicateOfRow}` : `Same number as row ${r.duplicateOfRow}`,
         ]),
       ])
     : null;

@@ -65,16 +65,20 @@ describe("review screen", () => {
     expect(g.subFunctions).toHaveLength(2);
   });
 
-  it("adds a duplicate only when asked, and compares names when there is no number", async () => {
+  it("adds a duplicate only when asked, and compares the name and category too", async () => {
     await commit([row("Rasheed", "9000000001")]);
     const s = await commit([row("Rasheed K", "9000000001", { addAnyway: true }), row("Mariyam", ""), row("Khadeeja", "")]);
     expect(s.json.added).toBe(3);
     // Two guests without a number are not duplicates of each other, but the same name is.
-    const again = await check([row("mariyam", ""), row("Mari%", ""), row("Khadeeja", "9000000005"), row("Rasheed", "9000000006"), row("Suhra", "9000000007"), row("Suhra", "")]);
-    // Khadeeja is on the list without a number. Another Rasheed with his own number is someone else.
+    const again = await check([row("mariyam", ""), row("Mari%", ""), row("Khadeeja", "9000000005"), row("Rasheed", "9000000006", { category: "Friends" }), row("Suhra", "9000000007", { category: "Friends" }), row("Suhra", "")]);
+    // Khadeeja is on the list without a number. A Rasheed in a category, with his own number, is someone else.
     expect(again.json.rows.map((r: { status: string }) => r.status)).toEqual(["DUPLICATE", "READY", "DUPLICATE", "READY", "READY", "DUPLICATE"]);
     expect(again.json.rows[2].addNumberTo).toBe((await prisma.guest.findFirstOrThrow({ where: { name: "Khadeeja" } })).id);
     expect(again.json.rows[0].addNumberTo).toBeNull();
+    const friends = (name: string, phone: string) => row(name, phone, { category: "Friends" });
+    const same = await check([friends("Shabeer", "9000000011"), friends("SHABEER", "9000000012"), row("Shabeer", "9000000013", { category: "Colleagues" }), friends("Shabeer K", "9000000014")]);
+    expect(same.json.rows.map((r: { status: string }) => r.status)).toEqual(["READY", "DUPLICATE", "READY", "READY"]);
+    expect(same.json.rows[1]).toMatchObject({ sameBy: "NAME", duplicateOfRow: 2 });
   });
 
   it("lets a guest without a number be edited, given one later, and lose it again", async () => {

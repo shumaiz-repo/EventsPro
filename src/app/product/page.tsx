@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const PARTS = [
   { icon: Users, title: "One list for both families", text: "Share a link with the people helping you. Everyone adds guests from their own phone, and you choose what each helper can see." },
-  { icon: CopyCheck, title: "Nobody invited twice", text: "If a phone number is already on the list, you are told before you save." },
+  { icon: CopyCheck, title: "Nobody invited twice", text: "If a phone number, or a name in the same group, is already on the list, you are told before you save." },
   { icon: MessageCircle, title: "Replies without phone calls", text: "Each guest gets a private link to say yes or no and how many are coming. Send it from your own WhatsApp." },
   { icon: Utensils, title: "A number for the caterer", text: "Gents, ladies, kids and plates for each part of the event, with the extra percentage you choose." },
   { icon: HeartHandshake, title: "Care for special guests", text: "Hotel, pickup, food and access needs become tasks that your team can share." },

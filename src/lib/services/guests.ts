@@ -2,6 +2,7 @@ import { Prisma, type PlanStatus } from "@prisma/client";
 import { prisma, type Tx } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
+import { duplicateMessage, sameNameMatch, type SameBy } from "../duplicates";
 import { NOT_INVITED } from "../invite-status";
 import { normalizePhone, numberColumns, phoneSearchFragment, waNumber } from "../phone";
 import { assertCanAddGuests, getEntitlement } from "../entitlements";
@@ -82,11 +83,6 @@ export function minimalCard(g: GuestWithRefs) {
 }
 export type MinimalCard = ReturnType<typeof minimalCard>;
 
-export function duplicateMessage(card: MinimalCard): string {
-  const meta = [card.category, card.location].filter(Boolean).join(", ");
-  return `Already added by ${card.addedByDisplayName} — ${card.name}${meta ? ` (${meta})` : ""}.`;
-}
-
 // ---------- Headcount ----------
 
 interface CountsIn {
@@ -134,27 +130,43 @@ export async function assertRefsInFunction(
 }
 
 /** A case-insensitive "equals" runs as ILIKE, where % and _ would match anything. */
-export const likeText = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+const likeText = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
-export const NO_NUMBER = { phoneMatchKey: "", waMatchKey: null } satisfies Prisma.GuestWhereInput;
+const NO_NUMBER = { phoneMatchKey: "", waMatchKey: null } satisfies Prisma.GuestWhereInput;
 
 /** Someone who may not search by name only learns about names they added themselves. */
-export const namesSeenBy = (access: Access): Prisma.GuestWhereInput =>
-  access.perms.canBrowseAll || access.perms.canSearchName ? {} : { addedByMembershipId: access.membership.id };
+export const seesNameOf = (access: Access, g: { addedByMembershipId: string }) =>
+  access.perms.canBrowseAll || access.perms.canSearchName || g.addedByMembershipId === access.membership.id;
 
 const matchKeys = (n: { phoneMatchKey: string; waMatchKey: string | null }) => [n.phoneMatchKey, n.waMatchKey].filter((k): k is string => !!k);
 
-/** By either number first. By name only when this guest or the saved one has no number to compare. */
-async function findDuplicate(access: Access, keys: string[], name: string | null, excludeId?: string) {
-  const first = (where: Prisma.GuestWhereInput) =>
-    prisma.guest.findFirst({
+type Duplicate = { guest: GuestWithRefs; by: SameBy };
+
+/** By either number first, then by name and category (see src/lib/duplicates.ts). */
+async function findDuplicate(
+  access: Access,
+  keys: string[],
+  person: { name: string; categoryId: string | null; hasNumber: boolean } | null,
+  excludeId?: string,
+): Promise<Duplicate | null> {
+  const find = (where: Prisma.GuestWhereInput, take: number) =>
+    prisma.guest.findMany({
       where: { AND: [where, { functionId: access.fn.id, deletedAt: null, ...(excludeId ? { id: { not: excludeId } } : {}) }] },
       include: guestInclude,
       orderBy: { createdAt: "asc" },
+      take,
     });
-  const byNumber = keys.length ? await first({ OR: [{ phoneMatchKey: { in: keys } }, { waMatchKey: { in: keys } }] }) : null;
-  if (byNumber || name === null) return byNumber;
-  return first({ name: { equals: likeText(name), mode: "insensitive" }, ...namesSeenBy(access), ...(keys.length ? NO_NUMBER : {}) });
+  if (keys.length) {
+    const [guest] = await find({ OR: [{ phoneMatchKey: { in: keys } }, { waMatchKey: { in: keys } }] }, 1);
+    if (guest) return { guest, by: "NUMBER" };
+  }
+  if (!person) return null;
+  const me = { category: person.categoryId, hasNumber: person.hasNumber };
+  const guest = (await find({ name: { equals: likeText(person.name), mode: "insensitive" } }, 100)).find((g) => {
+    const match = sameNameMatch(me, { category: g.categoryId, hasNumber: !!waNumber(g) });
+    return match === "SURE" || (match === "MAYBE" && seesNameOf(access, g));
+  });
+  return guest ? { guest, by: "NAME" } : null;
 }
 
 function readNumber(raw: string | null | undefined, access: Access, field: "phone" | "whatsapp") {
@@ -164,9 +176,10 @@ function readNumber(raw: string | null | undefined, access: Access, field: "phon
   return n;
 }
 
-function duplicateError(access: Access, existing: GuestWithRefs) {
+function duplicateError(access: Access, { guest: existing, by }: Duplicate) {
   const card = minimalCard(existing);
-  return new ApiError(409, "DUPLICATE", duplicateMessage(card), {
+  return new ApiError(409, "DUPLICATE", duplicateMessage(card, by), {
+    by,
     existing: card,
     canEdit: canEditGuest(access, existing),
   });
@@ -251,7 +264,7 @@ export async function createGuest(access: Access, input: unknown) {
   const counts = computeHeadcount(data);
 
   // Always checked, whatever the caller's search permissions.
-  const existing = await findDuplicate(access, matchKeys(numbers), name);
+  const existing = await findDuplicate(access, matchKeys(numbers), { name, categoryId: data.categoryId ?? null, hasNumber: !!waNumber(numbers) });
   if (existing && !data.force) throw duplicateError(access, existing);
   await assertCanAddGuests(prisma, functionId, 1);
   const extras = await organiserExtras(access, data, {});
@@ -267,7 +280,7 @@ export async function createGuest(access: Access, input: unknown) {
       ...counts,
       notes: data.notes ?? null,
       addedByMembershipId: access.membership.id,
-      possibleDuplicateOfId: existing?.id ?? null,
+      possibleDuplicateOfId: existing?.guest.id ?? null,
       subFunctions: {
         create: [...new Set(data.subFunctionIds)].map((subFunctionId) => ({ subFunctionId, functionId })),
       },
@@ -330,18 +343,13 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
   const oldPreferences = (g.preferences ?? {}) as Preferences;
   const update: Prisma.GuestUncheckedUpdateInput = await organiserExtras(access, fields, oldPreferences);
   if (fields.name) update.name = fields.name.replace(/\s+/g, " ");
+  let numbers: ReturnType<typeof numberColumns> | null = null;
   if (fields.phone !== undefined || fields.whatsapp !== undefined) {
     const saved = (raw: string | null, e164: string | null) => (e164 ? { ...normalizePhone(e164), raw: raw ?? e164 } : null);
-    const numbers = numberColumns(
+    numbers = numberColumns(
       fields.phone === undefined ? saved(g.phoneRaw, g.phoneE164) : readNumber(fields.phone, access, "phone"),
       fields.whatsapp === undefined ? saved(g.waRaw, g.waE164) : readNumber(fields.whatsapp, access, "whatsapp"),
     );
-    const added = matchKeys(numbers).filter((k) => !matchKeys(g).includes(k));
-    if (added.length) {
-      const existing = await findDuplicate(access, added, null, g.id);
-      if (existing && !force) throw duplicateError(access, existing);
-      update.possibleDuplicateOfId = existing?.id ?? null;
-    }
     // The old link may have gone to the wrong person, so it stops working. A first number changes nothing,
     // and someone who was called or visited stays invited.
     if (waNumber(g) && waNumber(numbers) !== waNumber(g)) {
@@ -354,6 +362,21 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
       }
     }
     Object.assign(update, numbers);
+  }
+  // Only what changed is checked again, so an old "add anyway" is not asked about on every save.
+  const person = {
+    name: (update.name as string | undefined) ?? g.name,
+    categoryId: fields.categoryId === undefined ? g.categoryId : fields.categoryId,
+    hasNumber: !!waNumber(numbers ?? g),
+  };
+  const added = matchKeys(numbers ?? g).filter((k) => !matchKeys(g).includes(k));
+  const renamed = person.name.toLowerCase() !== g.name.toLowerCase() || person.categoryId !== g.categoryId;
+  if (added.length || renamed || numbers) {
+    const existing = await findDuplicate(access, added, renamed ? person : null, g.id);
+    if (existing && !force) throw duplicateError(access, existing);
+    // A new second name or number can settle an old "possible duplicate".
+    const still = existing ?? (g.possibleDuplicateOfId ? await findDuplicate(access, matchKeys(numbers ?? g), person, g.id) : null);
+    update.possibleDuplicateOfId = still?.guest.id ?? null;
   }
   await assertRefsInFunction(prisma, functionId, fields);
   if (fields.categoryId !== undefined) update.categoryId = fields.categoryId;

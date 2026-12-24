@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import type { SameBy } from "@/lib/duplicates";
 import { QUESTIONS, QUESTION_KEYS, type CustomQuestion, type Preferences } from "@/lib/preferences";
 import type { GuestDto, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure, useAction } from "./api";
@@ -41,6 +42,7 @@ export interface CareOptions {
 
 interface Duplicate {
   message: string;
+  by: SameBy;
   existing: MinimalCard;
   canEdit: boolean;
 }
@@ -136,7 +138,7 @@ export function GuestForm(props: Props) {
         await api(`/api/guests?functionId=${functionId}`, { body: body(force) });
       } catch (e) {
         if (e instanceof ApiFailure && e.code === "DUPLICATE") {
-          setDup({ message: e.message, existing: e.data.existing, canEdit: e.data.canEdit });
+          setDup({ message: e.message, by: e.data.by, existing: e.data.existing, canEdit: e.data.canEdit });
           return;
         }
         if (e instanceof ApiFailure && e.status === 422) {
@@ -329,19 +331,18 @@ export function GuestForm(props: Props) {
       </Card>
 
       {dup && (
-        <Card role="alertdialog" className="space-y-3 border-amber-300 bg-amber-50">
-          <p className="font-medium text-amber-900">{dup.message}</p>
-          <p className="text-sm text-amber-900">Invited to: {dup.existing.subFunctions.join(", ") || "—"}</p>
-          <div className="flex flex-wrap gap-2">
-            {dup.canEdit && (
-              <Link href={`/f/${functionId}/guests/${dup.existing.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold">
-                View / Edit
-              </Link>
-            )}
-            <Button type="button" onClick={() => void save(true)} disabled={pending}>Add Anyway</Button>
-            <Button type="button" variant="ghost" onClick={() => setDup(null)}>Cancel</Button>
-          </div>
-        </Card>
+        <DuplicateDialog
+          dup={dup}
+          href={dup.canEdit ? `/f/${functionId}/guests/${dup.existing.id}` : null}
+          anyway={editing ? "Save anyway" : "Add anyway"}
+          onAnyway={() => { setDup(null); void save(true); }}
+          onClose={() => {
+            setDup(null);
+            // Ready to type an initial or a second name.
+            const box = dup.by === "NAME" ? nameRef.current : null;
+            if (box) setTimeout(() => { box.focus(); box.setSelectionRange(box.value.length, box.value.length); });
+          }}
+        />
       )}
 
       <div className="sticky bottom-16 z-10 flex gap-2 bg-stone-50/90 py-2 backdrop-blur md:bottom-0">
@@ -358,5 +359,29 @@ export function GuestForm(props: Props) {
       </div>
       {toastNode}
     </form>
+  );
+}
+
+/** Asks before the same person is saved twice. */
+function DuplicateDialog({ dup, href, anyway, onAnyway, onClose }: { dup: Duplicate; href: string | null; anyway: string; onAnyway: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  const byName = dup.by === "NAME";
+  return (
+    <dialog ref={ref} aria-labelledby="dup-title" onCancel={(e) => { e.preventDefault(); onClose(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-5 text-stone-900 shadow-xl backdrop:bg-stone-900/50">
+      <h2 id="dup-title" className="text-lg font-semibold">{dup.message}</h2>
+      <p className="mt-1 text-sm text-stone-600">Invited to: {dup.existing.subFunctions.join(", ") || "nothing yet"}</p>
+      <p className="mt-3 text-stone-700">
+        {byName ? "Do you still want to add this guest? If it is someone else, add an initial or a second name so you can tell them apart." : "Another guest has this number. Do you still want to add this guest?"}
+      </p>
+      <div className="mt-4 grid gap-2">
+        <Button type="button" onClick={onClose}>{byName ? "Change the name" : "Go back"}</Button>
+        <Button type="button" variant="secondary" onClick={onAnyway}>{anyway}</Button>
+        {href && <Link href={href} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-brand-700 underline">Open the guest already on the list</Link>}
+      </div>
+    </dialog>
   );
 }
