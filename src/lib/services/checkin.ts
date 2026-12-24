@@ -39,7 +39,7 @@ export async function doorView(access: Access, opts: { subFunctionId?: string; q
         where: {
           functionId,
           deletedAt: null,
-          ...(opts.pass ? { passToken: opts.pass } : { OR: [{ name: { contains: q, mode: "insensitive" } }, ...(frag.length >= 6 ? [{ phoneMatchKey: { contains: frag } }] : [])] }),
+          ...(opts.pass ? { passToken: opts.pass } : { OR: [{ name: { contains: q, mode: "insensitive" } }, ...(frag.length >= 6 ? [{ phoneMatchKey: { contains: frag } }, { waMatchKey: { contains: frag } }] : [])] }),
         },
         include: { subFunctions: true, checkIns: { where: { subFunctionId: part.id, undoneAt: null }, orderBy: { createdAt: "asc" } } },
         orderBy: { name: "asc" },

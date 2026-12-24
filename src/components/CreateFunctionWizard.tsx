@@ -6,6 +6,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { api, useAction } from "./api";
 import { SaveError } from "./Feedback";
 import { emptyProfile, profilePayload, ProfileFields, type ProfileKind } from "./ProfileFields";
+import { PhoneField } from "./PhoneInput";
 import { Button, Card, Field, inputCls, cn } from "./ui";
 
 interface TypeOption {
@@ -108,9 +109,7 @@ export function CreateFunctionWizard({ types, defaultHostName }: { types: TypeOp
             <Field label="Host or contact name" required error={touched ? missing.hostName : null}>
               <input className={inputCls} value={basics.hostName} onChange={setB("hostName")} />
             </Field>
-            <Field label="Contact phone">
-              <input className={inputCls} inputMode="tel" value={basics.hostPhone} onChange={setB("hostPhone")} />
-            </Field>
+            <PhoneField label="Contact phone" value={basics.hostPhone} onChange={(hostPhone) => setBasics({ ...basics, hostPhone })} />
           </div>
           <Field label="Notes">
             <textarea className={inputCls} rows={2} value={basics.notes} onChange={setB("notes")} />

@@ -48,7 +48,7 @@ describe("review screen", () => {
     const rows = [
       row("Rasheed K", "+91 90000 00001"),
       row("Suhra", "9000000002", { subFunctionIds: [mainId, nikahId], gents: 1, ladies: 2, category: "Friends" }),
-      row("No Number", ""),
+      row("Bad Number", "123"),
       row("Suhra again", "9000000002"),
       row("Nowhere", "9000000009", { subFunctionIds: [] }),
       row("Half", "9000000008", { headcount: "2.5" }),
@@ -65,29 +65,44 @@ describe("review screen", () => {
     expect(g.subFunctions).toHaveLength(2);
   });
 
-  it("adds a duplicate or a guest without a number only when asked", async () => {
+  it("adds a duplicate only when asked, and compares names when there is no number", async () => {
     await commit([row("Rasheed", "9000000001")]);
-    const s = await commit([row("Rasheed K", "9000000001", { addAnyway: true }), row("Mariyam", "", { noPhone: true }), row("Khadeeja", "", { noPhone: true })]);
+    const s = await commit([row("Rasheed K", "9000000001", { addAnyway: true }), row("Mariyam", ""), row("Khadeeja", "")]);
     expect(s.json.added).toBe(3);
     // Two guests without a number are not duplicates of each other, but the same name is.
-    const again = await check([row("mariyam", "", { noPhone: true }), row("Mari%", "", { noPhone: true })]);
-    expect(again.json.rows.map((r: { status: string }) => r.status)).toEqual(["DUPLICATE", "READY"]);
+    const again = await check([row("mariyam", ""), row("Mari%", ""), row("Khadeeja", "9000000005"), row("Rasheed", "9000000006"), row("Suhra", "9000000007"), row("Suhra", "")]);
+    // Khadeeja is on the list without a number. Another Rasheed with his own number is someone else.
+    expect(again.json.rows.map((r: { status: string }) => r.status)).toEqual(["DUPLICATE", "READY", "DUPLICATE", "READY", "READY", "DUPLICATE"]);
+    expect(again.json.rows[2].addNumberTo).toBe((await prisma.guest.findFirstOrThrow({ where: { name: "Khadeeja" } })).id);
+    expect(again.json.rows[0].addNumberTo).toBeNull();
   });
 
-  it("lets a guest without a number be edited, and given one later", async () => {
-    await commit([row("Mariyam", "", { noPhone: true })]);
+  it("lets a guest without a number be edited, given one later, and lose it again", async () => {
+    await commit([row("Mariyam", "")]);
     const g = await prisma.guest.findFirstOrThrow({ where: { name: "Mariyam" } });
     const patch = (body: object) => call(guestRoute.PATCH, { method: "PATCH", url: q("/x"), params: { id: g.id }, body });
     expect((await patch({ phone: "", notes: "Aunt" })).status).toBe(200);
     expect((await patch({ phone: "9000000007" })).status).toBe(200);
-    expect((await patch({ phone: "" })).status).toBe(422);
     expect((await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).phoneRaw).toBe("9000000007");
+    expect((await patch({ name: "Mariyam K" })).status).toBe(200); // leaving the number out keeps it
+    expect((await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).phoneE164).toBe("+919000000007");
+    expect((await patch({ phone: "" })).status).toBe(200);
+    expect(await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).toMatchObject({ phoneRaw: "", phoneE164: "", phoneMatchKey: "" });
+  });
+
+  it("keeps a separate WhatsApp number, and finds duplicates by either one", async () => {
+    await commit([row("Rasheed", "9000000001", { whatsapp: "+971 50 000 0001" }), row("Same", "9000000002", { whatsapp: "+91 90000 00002" })]);
+    const g = async (name: string) => prisma.guest.findFirstOrThrow({ where: { name } });
+    expect(await g("Rasheed")).toMatchObject({ phoneE164: "+919000000001", waE164: "+971500000001" });
+    expect(await g("Same")).toMatchObject({ phoneE164: "+919000000002", waRaw: null, waE164: null });
+    const c = await check([row("A B", "+971500000001"), row("C D", "", { whatsapp: "9000000002" }), row("E F", "", { whatsapp: "9000000003" }), row("G H", "9000000003"), row("I J", "", { whatsapp: "12" })]);
+    expect(c.json.rows.map((r: { status: string }) => r.status)).toEqual(["DUPLICATE", "DUPLICATE", "READY", "DUPLICATE", "ERROR"]);
   });
 
   it("does not tell a restricted helper about a guest someone else added without a number", async () => {
-    await commit([row("Mariyam", "", { noPhone: true })]);
+    await commit([row("Mariyam", "")]);
     signInAs(await addMember("helper@test.local", { canBrowseAllGuests: false, canSearchExistingByName: false }));
-    expect((await check([row("Mariyam", "", { noPhone: true })])).json.rows[0].status).toBe("READY");
+    expect((await check([row("Mariyam", ""), row("Mariyam", "9000000001", { addAnyway: true })])).json.rows[0].status).toBe("READY");
   });
 
   it("is closed to outsiders, and to helpers once the list is final", async () => {
@@ -193,7 +208,7 @@ describe("assistant", () => {
   type Outcome = "ok" | "too_long" | "refused";
 
   const ask = (body: object = {}) => call(assistantRoute.POST, { method: "POST", url: q("/x"), body: { message: "Add Rasheed", draft: [], ...body } });
-  const change = { action: "add", row: 0, name: "Rasheed", phone: "9000000001", addWithoutPhone: false, headcount: 5, gents: -1, ladies: -1, kids: -1, category: "friends", location: "Atlantis", invitedTo: ["nikah", "Made up"], notes: "" };
+  const change = { action: "add", row: 0, name: "Rasheed", phone: "9000000001", whatsapp: "", headcount: 5, gents: -1, ladies: -1, kids: -1, category: "friends", location: "Atlantis", invitedTo: ["nikah", "Made up"], notes: "" };
   const use = (aiProvider: Service) => prisma.eventFunction.update({ where: { id: fnId }, data: { aiEnabled: true, aiSiteKey: true, aiProvider } });
   const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -260,7 +275,7 @@ describe("assistant", () => {
     expect(s.host).toBe(host);
     expect(s.headers.get(header)).toContain(`test-${service}`);
     expect(s.url).not.toContain("test-");
-    for (const part of ["QUJD", "Add Rasheed", "Hello", "addWithoutPhone", "Mailanchi"]) expect(s.body).toContain(part);
+    for (const part of ["QUJD", "Add Rasheed", "Hello", "whatsapp", "Mailanchi"]) expect(s.body).toContain(part);
     expect(s.body).not.toMatch(/Private Person|9000000099/);
     if (service === "CHATGPT") expect(JSON.parse(s.body).store).toBe(false);
 

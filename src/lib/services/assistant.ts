@@ -32,6 +32,7 @@ export const assistantSchema = z.object({
       z.object({
         name: z.string().max(300),
         phone: z.string().max(60),
+        whatsapp: z.string().max(60).default(""),
         category: z.string().max(100),
         location: z.string().max(100),
         invitedTo: z.array(z.string().max(120)).max(50),
@@ -51,7 +52,7 @@ const changeSchema = z.object({
   row: z.number().int(),
   name: z.string(),
   phone: z.string(),
-  addWithoutPhone: z.boolean(),
+  whatsapp: z.string(),
   headcount: z.number().int(),
   gents: z.number().int(),
   ladies: z.number().int(),
@@ -74,13 +75,13 @@ const OUTPUT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["action", "row", "name", "phone", "addWithoutPhone", "headcount", "gents", "ladies", "kids", "category", "location", "invitedTo", "notes"],
+        required: ["action", "row", "name", "phone", "whatsapp", "headcount", "gents", "ladies", "kids", "category", "location", "invitedTo", "notes"],
         properties: {
           action: { type: "string", enum: ["add", "update", "remove"] },
           row: { type: "integer", description: "Draft row to update or remove. 0 when adding." },
           name: { type: "string" },
           phone: { type: "string", description: "Exactly as given. Empty when unknown." },
-          addWithoutPhone: { type: "boolean", description: "True only after the person agreed to save this guest without a number." },
+          whatsapp: { type: "string", description: "Only when the person gives a separate WhatsApp number. Otherwise empty." },
           headcount: { type: "integer", description: "Total people, or -1 when unknown." },
           gents: { type: "integer", description: "-1 when unknown." },
           ladies: { type: "integer", description: "-1 when unknown." },
@@ -107,7 +108,7 @@ How to fill a row:
 - category is one of ${JSON.stringify(ctx.categories)} or empty. location is one of ${JSON.stringify(ctx.locations)} or empty; use "Other" for a place that is not listed and put the place in notes.
 - To update a row, return every field of that row, with the unchanged ones copied from the draft.
 
-Add what you understood straight away, then ask about what is missing or unclear in the same reply. Ask at most three short questions at a time, the most useful first: missing phone numbers, unclear names, then headcounts. If there is no number, ask whether to add the guest without one, and set addWithoutPhone only after the person agrees.
+Add what you understood straight away, then ask about what is missing or unclear in the same reply. Ask at most three short questions at a time, the most useful first: unclear names, missing phone numbers, then headcounts. A phone number is optional and can be added later, so mention missing numbers once and do not ask again. phone is the number to call. When a guest has a different number for WhatsApp, put that one in whatsapp.
 
 Reply in the person's own language, including Malayalam or Malayalam written in English letters. Keep it to a few short, plain sentences without formatting. Do not repeat the whole list, because it is shown next to your reply.
 
@@ -207,7 +208,7 @@ export async function askAssistant(access: Access, input: unknown) {
           row: c.action === "add" ? 0 : c.row,
           name: c.name.slice(0, 120),
           phone: c.phone.slice(0, 40),
-          noPhone: c.addWithoutPhone && !c.phone.trim(),
+          whatsapp: c.whatsapp.trim() === c.phone.trim() ? "" : c.whatsapp.slice(0, 40),
           headcount: c.headcount > 0 ? count(c.headcount) : "",
           gents: count(c.gents),
           ladies: count(c.ladies),

@@ -8,6 +8,7 @@ import { getGuest } from "@/lib/services/guests";
 import { getRsvpForGuest } from "@/lib/services/rsvp";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
 import { GuestForm } from "@/components/GuestForm";
+import { InvitedCard } from "@/components/InvitedCard";
 import { RsvpPanel } from "@/components/RsvpPanel";
 import { PageTitle } from "@/components/ui";
 
@@ -30,6 +31,7 @@ export default async function GuestPage({ params }: { params: Promise<{ function
         <ArrowLeft className="size-4" /> Guests
       </Link>
       <PageTitle>{guest.name}</PageTitle>
+      <div className="mb-4"><InvitedCard functionId={functionId} guest={guest} timeZone={access.fn.timeZone} /></div>
       {(canRecord || rsvp.messages.length > 0) && <div className="mb-4"><RsvpPanel key={rsvp.at ?? "none"} functionId={functionId} guestId={guestId} data={rsvp} canRecord={canRecord} /></div>}
       <GuestForm
         functionId={functionId}

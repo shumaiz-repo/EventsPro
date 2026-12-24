@@ -43,7 +43,7 @@ export function CareBoard({ functionId, me, isManager, items, members, special }
               {g.canOpen ? <Link className="hover:underline" href={`/f/${functionId}/guests/${g.id}`}>{g.name}</Link> : g.name}
               {g.isSpecial && <Star aria-label="Special guest" className="size-4 fill-gold-500 text-gold-500" />}
             </div>
-            <div className="text-sm text-stone-600">{g.people} people{g.phone && <>, <a className="font-medium text-brand-700" href={`tel:${g.phoneE164}`}>{g.phone}</a></>}{g.rsvpStatus === "PENDING" && ", no reply yet"}{g.rsvpStatus === "NO" && ", not coming"}</div>
+            <div className="text-sm text-stone-600">{g.people} people{g.phone && <>, <a className="font-medium text-brand-700" href={`tel:${g.phoneE164}`}>{g.phone}</a></>}{g.whatsappE164 && <>, <a className="font-medium text-brand-700" href={`https://wa.me/${g.whatsappE164.slice(1)}`} target="_blank" rel="noreferrer">WhatsApp {g.whatsapp}</a></>}{g.rsvpStatus === "PENDING" && ", no reply yet"}{g.rsvpStatus === "NO" && ", not coming"}</div>
           </div>
           {shown.filter((a) => a.guest.id === g.id).map((a) => <Task key={`${a.id}-${a.status}-${a.changed}`} functionId={functionId} a={a} members={members} isManager={isManager} />)}
         </Card>

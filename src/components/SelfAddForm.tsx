@@ -4,11 +4,12 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { api, useAction } from "./api";
 import { SaveError } from "./Feedback";
+import { PhoneField } from "./PhoneInput";
 import { Button, Card, Field, inputCls } from "./ui";
 
 const EMPTY = { name: "", phone: "", gentsCount: "", ladiesCount: "", kidsCount: "", locationId: "", notes: "", website: "" };
 
-export function SelfAddForm({ token, kidsAgeLimit, locations }: { token: string; kidsAgeLimit: number; locations: { id: string; name: string }[] }) {
+export function SelfAddForm({ token, kidsAgeLimit, defaultCountryCode, locations }: { token: string; kidsAgeLimit: number; defaultCountryCode: string; locations: { id: string; name: string }[] }) {
   const [v, setV] = useState(EMPTY);
   const [done, setDone] = useState(false);
   const { pending, error, setError, run, retry } = useAction();
@@ -39,7 +40,7 @@ export function SelfAddForm({ token, kidsAgeLimit, locations }: { token: string;
       <Card className="space-y-4 p-5">
         <SaveError error={error} onRetry={retry} onDismiss={() => setError(null)} />
         <Field label="Your name or family name" required><input className={inputCls} value={v.name} onChange={set("name")} required minLength={2} maxLength={120} autoComplete="name" /></Field>
-        <Field label="Phone number" required hint="Add the country code if you live abroad, such as +971"><input className={inputCls} type="tel" value={v.phone} onChange={set("phone")} required maxLength={40} autoComplete="tel" /></Field>
+        <PhoneField label="Phone number" required hint="Choose the country first if you live abroad." defaultCountryCode={defaultCountryCode} value={v.phone} onChange={(phone) => setV({ ...v, phone })} autoComplete="tel" />
         <fieldset>
           <legend className="mb-1 text-sm font-medium text-stone-700">How many of you are coming?</legend>
           <div className="grid grid-cols-3 gap-2">

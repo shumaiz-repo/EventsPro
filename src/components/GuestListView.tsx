@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Copy, Download, Search, Upload, UserPlus, Users } from "lucide-react";
+import { CAN_UNDO, isInvited } from "@/lib/invite-status";
 import type { Perms } from "@/lib/access";
 import type { GuestDto, GuestFilters, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure } from "./api";
@@ -79,12 +80,12 @@ export function GuestListView({
     return n;
   });
 
-  const bulk = async (planStatus: string) => {
+  const bulk = async (path: string, body: object, done: (n: number) => string) => {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api<{ updated: number }>(`/api/guests/verify?functionId=${functionId}`, { body: { guestIds: [...selected], planStatus } });
-      setMsg(`${r.updated} updated.`);
+      const r = await api<{ updated: number }>(`${path}?functionId=${functionId}`, { body: { guestIds: [...selected], ...body } });
+      setMsg(done(r.updated));
       setSelected(new Set());
       router.refresh();
     } catch (e) {
@@ -94,8 +95,15 @@ export function GuestListView({
     }
   };
 
+  const setPlan = (planStatus: string) => bulk("/api/guests/verify", { planStatus }, (n) => `${n} updated.`);
+  const setInvited = (invited: boolean) => {
+    const asked = selected.size;
+    const rest = (n: number) => (n === asked ? "" : invited ? ` ${asked - n} were already invited or are taken off the list.` : ` ${asked - n} were not marked by hand, so nothing changed for them.`);
+    return bulk("/api/invitations/mark", { invited }, (n) => `${n} ${invited ? "marked as invited" : "set back to not invited"}.${rest(n)}`);
+  };
+
   const exportHref = `/api/guests/export?functionId=${functionId}&${new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString()}`;
-  const hasFilters = !!(filters.subFunctionId || filters.categoryId || filters.locationId || filters.planStatus || filters.addedBy || filters.q);
+  const hasFilters = !!(filters.subFunctionId || filters.categoryId || filters.locationId || filters.planStatus || filters.addedBy || filters.show || filters.q);
   const selectCls = cn(inputCls, "py-2 text-sm md:text-base");
 
   return (
@@ -143,7 +151,7 @@ export function GuestListView({
           <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-stone-400" />
           <input className={cn(inputCls, "pl-10")} placeholder={perms.canBrowseAll ? "Filter by name or phone" : "Filter my guests"} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
           <select aria-label="Sub-function" className={selectCls} value={filters.subFunctionId ?? ""} onChange={(e) => setFilter("subFunctionId", e.target.value)}>
             <option value="">All sub-functions</option>
             {subFunctions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -163,6 +171,12 @@ export function GuestListView({
             <option value="VERIFIED">Verified</option>
             <option value="EXCLUDED">Excluded</option>
           </select>
+          <select aria-label="Invited or number" className={selectCls} value={filters.show ?? ""} onChange={(e) => setFilter("show", e.target.value)}>
+            <option value="">Invited or not</option>
+            <option value="NOT_INVITED">Not invited yet</option>
+            <option value="INVITED">Invited</option>
+            <option value="NO_NUMBER">No phone number</option>
+          </select>
           {perms.canBrowseAll ? (
             <select aria-label="Added by" className={selectCls} value={filters.addedBy ?? ""} onChange={(e) => setFilter("addedBy", e.target.value)}>
               <option value="">Added by anyone</option>
@@ -177,16 +191,26 @@ export function GuestListView({
         </div>
       </Card>
 
-      {perms.canVerify && selected.size > 0 && (
-        <div className="no-print sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl bg-stone-900 p-2 text-sm text-white">
-          <span className="px-2">{selected.size} selected</span>
-          <Button variant="secondary" disabled={busy} onClick={() => bulk("VERIFIED")}>Mark verified</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => bulk("DRAFT")}>Draft</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => bulk("EXCLUDED")}>Exclude</Button>
-          <button className="ml-auto px-2 underline" onClick={() => setSelected(new Set())}>Clear</button>
+      {selected.size > 0 && (
+        <div className="no-print sticky top-16 z-20 rounded-xl bg-stone-900 p-2 text-sm text-white">
+          <div className="flex min-h-9 items-center justify-between px-2">
+            <span>{selected.size} selected</span>
+            <button className="min-h-9 px-1 underline" onClick={() => setSelected(new Set())}>Clear</button>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1 [&>button]:shrink-0">
+          <Button variant="secondary" disabled={busy} onClick={() => setInvited(true)}>Mark as invited</Button>
+          {guests.some((g) => selected.has(g.id) && CAN_UNDO.includes(g.inviteStatus)) && <Button variant="secondary" disabled={busy} onClick={() => setInvited(false)}>Undo invited</Button>}
+          {perms.canVerify && (
+            <>
+              <Button variant="secondary" disabled={busy} onClick={() => setPlan("VERIFIED")}>Mark verified</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => setPlan("DRAFT")}>Draft</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => setPlan("EXCLUDED")}>Exclude</Button>
+            </>
+          )}
+          </div>
         </div>
       )}
-      {msg && <p className="text-sm text-stone-600">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-stone-600">{msg}</p>}
 
       {guests.length === 0 ? (
         <Card className="py-10 text-center text-stone-500">
@@ -200,9 +224,7 @@ export function GuestListView({
             {guests.map((g) => (
               <li key={g.id}>
                 <Card className="flex gap-3 p-3">
-                  {perms.canVerify && (
-                    <input type="checkbox" aria-label={`Select ${g.name}`} className="mt-1 size-5 shrink-0" checked={selected.has(g.id)} onChange={() => toggle(g.id)} />
-                  )}
+                  <input type="checkbox" aria-label={`Select ${g.name}`} className="mt-1 size-5 shrink-0" checked={selected.has(g.id)} onChange={() => toggle(g.id)} />
                   <Link href={`/f/${functionId}/guests/${g.id}`} className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold">{g.name}</span>
@@ -216,7 +238,8 @@ export function GuestListView({
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {g.subFunctions.map((s) => <Badge key={s.id} tone="blue">{s.name}</Badge>)}
                       {g.possibleDuplicateOfId && <Badge tone="amber"><Copy className="size-3" /> Possible duplicate</Badge>}
-                      {!g.phone && <Badge>No number</Badge>}
+                      {isInvited(g.inviteStatus) && <Badge tone="green">Invited</Badge>}
+                      {!g.whatsappE164 && <Badge>No number</Badge>}
                     </div>
                     {perms.canBrowseAll && <div className="mt-1 text-xs text-stone-500">Added by {g.addedBy.displayName}</div>}
                   </Link>
@@ -230,11 +253,9 @@ export function GuestListView({
             <table className="w-full text-sm">
               <thead className="bg-stone-50 text-left text-stone-600">
                 <tr>
-                  {perms.canVerify && (
-                    <th className="w-10 p-3">
-                      <input type="checkbox" aria-label="Select all" className="size-4" checked={selected.size === guests.length} onChange={(e) => setSelected(e.target.checked ? new Set(guests.map((g) => g.id)) : new Set())} />
-                    </th>
-                  )}
+                  <th className="w-10 p-3">
+                    <input type="checkbox" aria-label="Select all" className="size-4" checked={selected.size === guests.length} onChange={(e) => setSelected(e.target.checked ? new Set(guests.map((g) => g.id)) : new Set())} />
+                  </th>
                   <th className="p-3">Name</th>
                   <th className="p-3">Phone</th>
                   <th className="p-3">Category</th>
@@ -248,21 +269,19 @@ export function GuestListView({
               <tbody>
                 {guests.map((g) => (
                   <tr key={g.id} className="border-t border-stone-100 hover:bg-stone-50">
-                    {perms.canVerify && (
-                      <td className="p-3">
-                        <input type="checkbox" aria-label={`Select ${g.name}`} className="size-4" checked={selected.has(g.id)} onChange={() => toggle(g.id)} />
-                      </td>
-                    )}
+                    <td className="p-3">
+                      <input type="checkbox" aria-label={`Select ${g.name}`} className="size-4" checked={selected.has(g.id)} onChange={() => toggle(g.id)} />
+                    </td>
                     <td className="p-3 font-medium">
                       <Link className="hover:underline" href={`/f/${functionId}/guests/${g.id}`}>{g.name}</Link>
                       {g.possibleDuplicateOfId && <Badge tone="amber" className="ml-2">Possible duplicate</Badge>}
                     </td>
-                    <td className="whitespace-nowrap p-3 text-stone-600">{g.phone || "No number"}</td>
+                    <td className="whitespace-nowrap p-3 text-stone-600">{g.phone || (!g.whatsapp && "No number")}{g.whatsapp && <span className="block text-xs">WhatsApp {g.whatsapp}</span>}</td>
                     <td className="p-3">{g.category?.name ?? "—"}</td>
                     <td className="p-3">{g.location?.name ?? "—"}</td>
                     <td className="p-3 text-stone-600">{g.subFunctions.map((s) => s.name).join(", ")}</td>
                     <td className="p-3 text-right" title={breakdown(g) ?? undefined}>{g.expectedHeadcount}</td>
-                    <td className="p-3"><span className="flex gap-1"><PlanBadge status={g.planStatus} /><RsvpBadge status={g.rsvpStatus} /></span></td>
+                    <td className="p-3"><span className="flex gap-1"><PlanBadge status={g.planStatus} />{isInvited(g.inviteStatus) && <Badge tone="green">Invited</Badge>}<RsvpBadge status={g.rsvpStatus} /></span></td>
                     {perms.canBrowseAll && <td className="p-3 text-stone-600">{g.addedBy.displayName}</td>}
                   </tr>
                 ))}

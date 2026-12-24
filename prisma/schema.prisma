@@ -45,6 +45,7 @@ enum RequestStatus {
 /// SHARED = opened in the sender's own WhatsApp, so delivery is unknown. The rest come from a connected sender.
 enum InviteStatus {
   NOT_STARTED
+  MANUAL // called or visited, and marked by hand
   SHARED
   SENDING
   SENT
@@ -411,9 +412,12 @@ model Guest {
   id                    String             @id @default(cuid())
   functionId            String
   name                  String
-  phoneRaw              String
+  phoneRaw              String // the calling number; "" when there is none yet
   phoneE164             String
   phoneMatchKey         String
+  waRaw                 String? // only when WhatsApp is on another number (see waNumber in src/lib/phone.ts)
+  waE164                String?
+  waMatchKey            String?
   categoryId            String?
   locationId            String?
   expectedHeadcount     Int                @default(1)
@@ -456,6 +460,7 @@ model Guest {
   checkIns              CheckIn[]
 
   @@index([functionId, phoneMatchKey])
+  @@index([functionId, waMatchKey])
   @@index([functionId, rsvpStatus])
   @@index([functionId, addedByMembershipId])
 }

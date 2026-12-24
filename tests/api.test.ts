@@ -371,9 +371,9 @@ describe("event report", () => {
 
 describe("bulk import", () => {
   const CSV = [
-    "Name,Phone,Category,Location,Invited To,Headcount,Gents,Ladies,Kids,Notes",
+    "Name,Phone,Category,Location,Invited To,Headcount,Gents,Ladies,Kids,Notes,WhatsApp",
     "Ali Family,+971 50 111 2222,Friends,Dubai,,,2,2,1,",
-    "Bad Row,,Friends,Dubai,,,,,,",
+    "Bad Row,12,Friends,Dubai,,,,,,",
     "Same As Ali,0501112222,,,Nikah,2,,,,",
     "New Cat Person,9847000021,Wedding Crew,Mars,Nikah; Main Function Day (Marriage Day),3,,,,",
     "Existing Guest,+91 9847012345,,,,,,,,",
@@ -422,14 +422,14 @@ describe("bulk import", () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await res.arrayBuffer());
     const row = wb.getWorksheet("Guests")!.getRow(2);
-    row.values = ["Excel Family", "+971 50 333 4444", "Friends", "Dubai", "Nikah", null, 2, 3, 1, "Vegetarian"];
+    row.values = ["Excel Family", "+971 50 333 4444", "+91 98470 33344", "Friends", "Dubai", "Nikah", null, 2, 3, 1, "Vegetarian"];
     row.commit();
     const f = new FormData();
     f.set("file", new File([await wb.xlsx.writeBuffer()], "guests.xlsx"));
     const c = await call(commitRoute.POST, { method: "POST", url: q("/x"), form: f });
     expect(c.json).toMatchObject({ added: 1, skipped: 0, errors: 0 });
     const g = await prisma.guest.findFirstOrThrow({ where: { name: "Excel Family" }, include: { category: true, location: true, subFunctions: true } });
-    expect(g).toMatchObject({ phoneE164: "+971503334444", expectedHeadcount: 6, notes: "Vegetarian", category: { name: "Friends" }, location: { name: "Dubai" } });
+    expect(g).toMatchObject({ phoneE164: "+971503334444", waE164: "+919847033344", expectedHeadcount: 6, notes: "Vegetarian", category: { name: "Friends" }, location: { name: "Dubai" } });
     expect(g.subFunctions.map((s) => s.subFunctionId)).toEqual([nikahId()]);
   });
 

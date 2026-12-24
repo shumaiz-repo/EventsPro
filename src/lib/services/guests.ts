@@ -2,7 +2,8 @@ import { Prisma, type PlanStatus } from "@prisma/client";
 import { prisma, type Tx } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
-import { normalizePhone, phoneSearchFragment } from "../phone";
+import { NOT_INVITED } from "../invite-status";
+import { normalizePhone, numberColumns, phoneSearchFragment, waNumber } from "../phone";
 import { assertCanAddGuests, getEntitlement } from "../entitlements";
 import { QUESTIONS, cleanPreferences, customQuestionsOf, type Preferences } from "../preferences";
 import { syncArrangements } from "./care";
@@ -41,6 +42,9 @@ export function toGuestDto(access: Access, g: GuestWithRefs) {
     name: g.name,
     phone: g.phoneRaw,
     phoneE164: g.phoneE164,
+    /** Filled only when WhatsApp is on another number. */
+    whatsapp: g.waRaw ?? "",
+    whatsappE164: waNumber(g),
     category: g.category,
     location: g.location,
     expectedHeadcount: g.expectedHeadcount,
@@ -57,6 +61,7 @@ export function toGuestDto(access: Access, g: GuestWithRefs) {
     rsvpStatus: g.rsvpStatus,
     rsvpHeadcount: g.rsvpHeadcount,
     inviteStatus: g.inviteStatus,
+    invitedAt: g.invitedAt?.toISOString() ?? null,
     possibleDuplicateOfId: g.possibleDuplicateOfId,
     createdAt: g.createdAt.toISOString(),
     canEdit: canEditGuest(access, g),
@@ -128,12 +133,35 @@ export async function assertRefsInFunction(
   }
 }
 
-export async function findDuplicate(functionId: string, matchKey: string, excludeId?: string) {
-  return prisma.guest.findFirst({
-    where: { functionId, phoneMatchKey: matchKey, deletedAt: null, ...(excludeId ? { id: { not: excludeId } } : {}) },
-    include: guestInclude,
-    orderBy: { createdAt: "asc" },
-  });
+/** A case-insensitive "equals" runs as ILIKE, where % and _ would match anything. */
+export const likeText = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+
+export const NO_NUMBER = { phoneMatchKey: "", waMatchKey: null } satisfies Prisma.GuestWhereInput;
+
+/** Someone who may not search by name only learns about names they added themselves. */
+export const namesSeenBy = (access: Access): Prisma.GuestWhereInput =>
+  access.perms.canBrowseAll || access.perms.canSearchName ? {} : { addedByMembershipId: access.membership.id };
+
+const matchKeys = (n: { phoneMatchKey: string; waMatchKey: string | null }) => [n.phoneMatchKey, n.waMatchKey].filter((k): k is string => !!k);
+
+/** By either number first. By name only when this guest or the saved one has no number to compare. */
+async function findDuplicate(access: Access, keys: string[], name: string | null, excludeId?: string) {
+  const first = (where: Prisma.GuestWhereInput) =>
+    prisma.guest.findFirst({
+      where: { AND: [where, { functionId: access.fn.id, deletedAt: null, ...(excludeId ? { id: { not: excludeId } } : {}) }] },
+      include: guestInclude,
+      orderBy: { createdAt: "asc" },
+    });
+  const byNumber = keys.length ? await first({ OR: [{ phoneMatchKey: { in: keys } }, { waMatchKey: { in: keys } }] }) : null;
+  if (byNumber || name === null) return byNumber;
+  return first({ name: { equals: likeText(name), mode: "insensitive" }, ...namesSeenBy(access), ...(keys.length ? NO_NUMBER : {}) });
+}
+
+function readNumber(raw: string | null | undefined, access: Access, field: "phone" | "whatsapp") {
+  if (!raw?.trim()) return null;
+  const n = normalizePhone(raw, access.fn.defaultCountryCode);
+  if (!n.valid) throw errors.invalid(field === "phone" ? "Enter a valid phone number, or leave it empty." : "Enter a valid WhatsApp number, or leave it empty.", { field });
+  return n;
 }
 
 function duplicateError(access: Access, existing: GuestWithRefs) {
@@ -146,12 +174,15 @@ function duplicateError(access: Access, existing: GuestWithRefs) {
 
 // ---------- List ----------
 
+const SHOW = ["NOT_INVITED", "INVITED", "NO_NUMBER"] as const;
+
 export interface GuestFilters {
   subFunctionId?: string;
   categoryId?: string;
   locationId?: string;
   planStatus?: PlanStatus;
   addedBy?: string;
+  show?: (typeof SHOW)[number];
   q?: string;
   sort?: "name" | "newest";
 }
@@ -163,12 +194,14 @@ export function filtersFrom(sp: URLSearchParams | Record<string, string | string
     return s && s.trim() ? s.trim() : undefined;
   };
   const planStatus = get("planStatus");
+  const show = get("show") as GuestFilters["show"];
   return {
     subFunctionId: get("subFunctionId"),
     categoryId: get("categoryId"),
     locationId: get("locationId"),
     planStatus: PLAN_STATUSES.includes(planStatus as PlanStatus) ? (planStatus as PlanStatus) : undefined,
     addedBy: get("addedBy"),
+    show: show && SHOW.includes(show) ? show : undefined,
     q: get("q"),
     sort: get("sort") === "newest" ? "newest" : "name",
   };
@@ -183,11 +216,14 @@ export function guestWhere(access: Access, f: GuestFilters): Prisma.GuestWhereIn
   if (f.categoryId) where.categoryId = f.categoryId === "none" ? null : f.categoryId;
   if (f.locationId) where.locationId = f.locationId === "none" ? null : f.locationId;
   if (f.planStatus) where.planStatus = f.planStatus;
+  if (f.show === "NOT_INVITED") where.inviteStatus = { in: NOT_INVITED };
+  if (f.show === "INVITED") where.inviteStatus = { notIn: NOT_INVITED };
+  if (f.show === "NO_NUMBER") Object.assign(where, NO_NUMBER);
   if (f.q) {
     const frag = phoneSearchFragment(f.q);
     where.OR = [
       { name: { contains: f.q, mode: "insensitive" } },
-      ...(frag.length >= 4 ? [{ phoneMatchKey: { contains: frag } }] : []),
+      ...(frag.length >= 4 ? [{ phoneMatchKey: { contains: frag } }, { waMatchKey: { contains: frag } }] : []),
     ];
   }
   return where;
@@ -209,13 +245,13 @@ export async function createGuest(access: Access, input: unknown) {
   assertContributorCanWrite(access);
   const data = guestCreateSchema.parse(input);
   const functionId = access.fn.id;
-  const phone = normalizePhone(data.phone, access.fn.defaultCountryCode);
-  if (!phone.valid) throw errors.invalid("Enter a valid phone number.", { field: "phone" });
+  const name = data.name.replace(/\s+/g, " ");
+  const numbers = numberColumns(readNumber(data.phone, access, "phone"), readNumber(data.whatsapp, access, "whatsapp"));
   await assertRefsInFunction(prisma, functionId, data);
   const counts = computeHeadcount(data);
 
   // Always checked, whatever the caller's search permissions.
-  const existing = await findDuplicate(functionId, phone.matchKey);
+  const existing = await findDuplicate(access, matchKeys(numbers), name);
   if (existing && !data.force) throw duplicateError(access, existing);
   await assertCanAddGuests(prisma, functionId, 1);
   const extras = await organiserExtras(access, data, {});
@@ -224,10 +260,8 @@ export async function createGuest(access: Access, input: unknown) {
     data: {
       ...extras,
       functionId,
-      name: data.name.replace(/\s+/g, " "),
-      phoneRaw: data.phone.trim(),
-      phoneE164: phone.e164,
-      phoneMatchKey: phone.matchKey,
+      name,
+      ...numbers,
       categoryId: data.categoryId ?? null,
       locationId: data.locationId ?? null,
       ...counts,
@@ -296,24 +330,30 @@ export async function updateGuest(access: Access, id: string, input: unknown) {
   const oldPreferences = (g.preferences ?? {}) as Preferences;
   const update: Prisma.GuestUncheckedUpdateInput = await organiserExtras(access, fields, oldPreferences);
   if (fields.name) update.name = fields.name.replace(/\s+/g, " ");
-  // A guest saved without a number can stay that way, but a saved number is not cleared.
-  if (fields.phone === "" && g.phoneRaw) throw errors.invalid("Phone number is required.", { field: "phone" });
-  if (fields.phone) {
-    const phone = normalizePhone(fields.phone, access.fn.defaultCountryCode);
-    if (!phone.valid) throw errors.invalid("Enter a valid phone number.", { field: "phone" });
-    if (phone.matchKey !== g.phoneMatchKey) {
-      const existing = await findDuplicate(functionId, phone.matchKey, g.id);
+  if (fields.phone !== undefined || fields.whatsapp !== undefined) {
+    const saved = (raw: string | null, e164: string | null) => (e164 ? { ...normalizePhone(e164), raw: raw ?? e164 } : null);
+    const numbers = numberColumns(
+      fields.phone === undefined ? saved(g.phoneRaw, g.phoneE164) : readNumber(fields.phone, access, "phone"),
+      fields.whatsapp === undefined ? saved(g.waRaw, g.waE164) : readNumber(fields.whatsapp, access, "whatsapp"),
+    );
+    const added = matchKeys(numbers).filter((k) => !matchKeys(g).includes(k));
+    if (added.length) {
+      const existing = await findDuplicate(access, added, null, g.id);
       if (existing && !force) throw duplicateError(access, existing);
       update.possibleDuplicateOfId = existing?.id ?? null;
-      // The old link may have gone to the wrong person, so it stops working.
+    }
+    // The old link may have gone to the wrong person, so it stops working. A first number changes nothing,
+    // and someone who was called or visited stays invited.
+    if (waNumber(g) && waNumber(numbers) !== waNumber(g)) {
       update.rsvpToken = null;
       update.passToken = null;
-      update.inviteStatus = "NOT_STARTED";
       update.waOptOut = false;
+      if (g.inviteStatus !== "MANUAL") {
+        update.inviteStatus = "NOT_STARTED";
+        update.invitedAt = null;
+      }
     }
-    update.phoneRaw = fields.phone.trim();
-    update.phoneE164 = phone.e164;
-    update.phoneMatchKey = phone.matchKey;
+    Object.assign(update, numbers);
   }
   await assertRefsInFunction(prisma, functionId, fields);
   if (fields.categoryId !== undefined) update.categoryId = fields.categoryId;
@@ -386,7 +426,7 @@ export async function searchGuests(access: Access, q: string, mode: string) {
   } else {
     const frag = phoneSearchFragment(term);
     if (frag.length < 6) return { results: [] };
-    where = { phoneMatchKey: { contains: frag } };
+    where = { OR: [{ phoneMatchKey: { contains: frag } }, { waMatchKey: { contains: frag } }] };
   }
   const guests = await prisma.guest.findMany({
     where: { functionId: access.fn.id, deletedAt: null, ...where },

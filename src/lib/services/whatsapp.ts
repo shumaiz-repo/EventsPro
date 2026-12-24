@@ -4,7 +4,7 @@ import { prisma } from "../db";
 import { errors } from "../http";
 import { requireSettings, type Access } from "../access";
 import { assertFeature, getEntitlement } from "../entitlements";
-import { normalizePhone } from "../phone";
+import { normalizePhone, waNumber, waNumberIs } from "../phone";
 import { open, seal } from "../secret-box";
 import { whatsAppSchema, type MessageKind } from "../validation";
 import { siteUrl } from "../address";
@@ -316,7 +316,7 @@ async function onMessage(events: string[], m: any) {
   let guest = quoted && events.includes(quoted.functionId) && !quoted.guest.deletedAt ? quoted.guest : null;
   if (!guest && from?.valid) {
     const last = await prisma.guestMessage.findFirst({
-      where: { functionId: { in: events }, direction: "OUT", channel: "WHATSAPP", guest: { phoneE164: from.e164, deletedAt: null } },
+      where: { functionId: { in: events }, direction: "OUT", channel: "WHATSAPP", guest: { ...waNumberIs(from.e164), deletedAt: null } },
       orderBy: { createdAt: "desc" },
       include: { guest: true },
     });
@@ -338,7 +338,7 @@ async function onMessage(events: string[], m: any) {
   const said = plain(body);
   if (STOP_WORDS.has(said) || START_WORDS.has(said)) {
     // The person asked, not one household on one list, so it counts for every event on this sender.
-    await prisma.guest.updateMany({ where: { functionId: { in: events }, phoneE164: guest.phoneE164 }, data: { waOptOut: STOP_WORDS.has(said) } });
+    await prisma.guest.updateMany({ where: { functionId: { in: events }, ...waNumberIs(waNumber(guest)) }, data: { waOptOut: STOP_WORDS.has(said) } });
     return;
   }
   const answer = button ? BUTTON_ANSWER[said] : guest.rsvpStatus === "PENDING" ? TEXT_ANSWER[said] : undefined;

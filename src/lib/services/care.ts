@@ -54,7 +54,7 @@ export async function listArrangements(access: Access) {
     where: visible(access),
     include: {
       assignee: { select: { id: true, displayName: true } },
-      guest: { select: { id: true, name: true, phoneRaw: true, phoneE164: true, isSpecial: true, preferences: true, rsvpStatus: true, rsvpHeadcount: true, expectedHeadcount: true, addedByMembershipId: true } },
+      guest: { select: { id: true, name: true, phoneRaw: true, phoneE164: true, waRaw: true, waE164: true, isSpecial: true, preferences: true, rsvpStatus: true, rsvpHeadcount: true, expectedHeadcount: true, addedByMembershipId: true } },
     },
     orderBy: [{ createdAt: "asc" }],
     take: 1000,
@@ -76,6 +76,8 @@ export async function listArrangements(access: Access) {
         name: a.guest.name,
         phone: a.guest.phoneRaw,
         phoneE164: a.guest.phoneE164,
+        whatsapp: a.guest.waRaw,
+        whatsappE164: a.guest.waE164,
         isSpecial: a.guest.isSpecial,
         rsvpStatus: a.guest.rsvpStatus,
         people: a.guest.rsvpHeadcount ?? a.guest.expectedHeadcount,

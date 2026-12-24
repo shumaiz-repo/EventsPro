@@ -4,16 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Copy, MessageCircle, Send, Star } from "lucide-react";
+import { INVITE_LABEL } from "@/lib/invite-status";
 import type { InviteFilters, InviteRow } from "@/lib/services/invitations";
 import type { MessageKind } from "@/lib/validation";
 import { api, ApiFailure } from "./api";
 import { useToast } from "./Feedback";
+import { MarkInvitedButton } from "./InvitedCard";
 import { Badge, Button, Card, cn, inputCls } from "./ui";
 
 const SHOW = [["ALL", "Everyone"], ["NOT_INVITED", "Not invited"], ["NO_REPLY", "No reply"], ["YES", "Coming"], ["MAYBE", "Not sure"], ["NO", "Not coming"]] as const;
-const INVITE_LABEL: Record<InviteRow["inviteStatus"], string> = {
-  NOT_STARTED: "Not invited", SHARED: "Opened in WhatsApp", SENDING: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Not delivered",
-};
 const ACTION: Record<MessageKind, string> = { INVITE: "Invite", REMINDER: "Remind", PASS: "Send pass" };
 
 export function RsvpBadge({ status }: { status: string }) {
@@ -138,7 +137,8 @@ export function InviteList({ functionId, list, filters, canBulk }: {
               <a href={g.whatsAppUrl} target="_blank" rel="noreferrer" onClick={() => shared(g)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold hover:bg-stone-100">
                 <MessageCircle className="size-4" /> {ACTION[g.kind]} on WhatsApp
               </a>
-            ) : !g.whatsAppUrl && <span className="self-center text-sm text-stone-500">No phone number</span>}
+            ) : !g.whatsAppUrl && <Link href={`/f/${functionId}/guests/${g.id}`} className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-700 underline">Add a number</Link>}
+            <MarkInvitedButton functionId={functionId} guest={g} onDone={toast} />
             <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(g.link).then(() => toast("Link copied"))}><Copy className="size-4" /> Copy link</Button>
           </div>
         </Card>

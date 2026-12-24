@@ -86,6 +86,24 @@ export function phonesMatch(a: string, b: string, defaultCountryCode = "+91"): b
   return x.e164 === y.e164 || x.matchKey === y.matchKey;
 }
 
+/** The columns a guest's numbers are saved in. The WhatsApp ones stay empty when it is the calling number. */
+export function numberColumns(phone: NormalizedPhone | null, whatsapp: NormalizedPhone | null) {
+  const other = whatsapp && whatsapp.e164 !== phone?.e164 ? whatsapp : null;
+  return {
+    phoneRaw: phone?.raw.trim() ?? "",
+    phoneE164: phone?.e164 ?? "",
+    phoneMatchKey: phone?.matchKey ?? "",
+    waRaw: other?.raw.trim() ?? null,
+    waE164: other?.e164 ?? null,
+    waMatchKey: other?.matchKey ?? null,
+  };
+}
+
+/** The number to use for WhatsApp, or "" when the guest has no number at all. */
+export const waNumber = (g: { phoneE164: string; waE164: string | null }): string => g.waE164 || g.phoneE164;
+/** The same rule as a database filter. */
+export const waNumberIs = (e164: string) => ({ OR: [{ waE164: e164 }, { waE164: null, phoneE164: e164 }] });
+
 /** Digits to look for inside stored match keys when searching by part of a number. */
 export function phoneSearchFragment(q: string): string {
   return cleanPhoneInput(q).replace(/\D/g, "").replace(/^0+/, "").slice(-9);

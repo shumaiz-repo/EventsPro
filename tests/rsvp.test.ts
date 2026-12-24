@@ -17,6 +17,7 @@ import * as replyRoute from "@/app/api/messages/reply/route";
 import * as arrangementRoute from "@/app/api/arrangements/[id]/route";
 import * as checkInRoute from "@/app/api/check-in/route";
 import * as undoRoute from "@/app/api/check-in/[id]/route";
+import * as markRoute from "@/app/api/invitations/mark/route";
 import * as whatsAppRoute from "@/app/api/whatsapp/route";
 import * as webhookRoute from "@/app/api/whatsapp/webhook/[id]/route";
 import * as siteRoute from "@/app/api/site/route";
@@ -27,6 +28,7 @@ import { listArrangements } from "@/lib/services/care";
 import { doorView, passEvent } from "@/lib/services/checkin";
 import { listInvitations, listMessages } from "@/lib/services/invitations";
 import { getInvitation, replyState, rsvpSummary, todayIn } from "@/lib/services/rsvp";
+import { filtersFrom, listGuests } from "@/lib/services/guests";
 import { getWhatsAppSettings } from "@/lib/services/whatsapp";
 import { getEntitlement } from "@/lib/entitlements";
 import { NextRequest } from "next/server";
@@ -264,6 +266,63 @@ describe("invitations", () => {
   });
 });
 
+describe("invited by phone", () => {
+  const guest = (id: string) => prisma.guest.findUniqueOrThrow({ where: { id } });
+  const mark = (guestIds: string[], invited = true) => post(markRoute.POST, { guestIds, invited });
+  const patch = (id: string, body: object) => call(guestRoute.PATCH, { method: "PATCH", url: q(), params: { id }, body });
+
+  it("is marked and undone by hand, before the list is final too", async () => {
+    await settings({ isListFinalized: false });
+    const a = await addGuest("Sara", "");
+    const b = await addGuest("Omar", "9000000002");
+    const out = await addGuest("Left out", "9000000003");
+    await patch(out, { planStatus: "EXCLUDED" });
+    expect((await mark([a, b, out])).json).toEqual({ updated: 2 });
+    expect((await guest(a)).inviteStatus).toBe("MANUAL");
+    expect((await guest(a)).invitedAt).not.toBeNull();
+    expect((await mark([a])).json).toEqual({ updated: 0 });
+    // A first number, or a corrected one, does not undo the phone call.
+    expect((await patch(a, { phone: "+971 50 000 0001" })).status).toBe(200);
+    expect((await patch(a, { phone: "+971 50 000 0009" })).status).toBe(200);
+    expect((await guest(a)).inviteStatus).toBe("MANUAL");
+    expect((await mark([a], false)).json).toEqual({ updated: 1 });
+    expect(await guest(a)).toMatchObject({ inviteStatus: "NOT_STARTED", invitedAt: null });
+    // What the connected sender delivered is not undone by hand.
+    await prisma.guest.update({ where: { id: b }, data: { inviteStatus: "DELIVERED" } });
+    expect((await mark([b], false)).json).toEqual({ updated: 0 });
+
+    const list = async (show: string) => (await listGuests(await requireAccess(fnId), filtersFrom({ show }))).map((g) => g.name);
+    expect(await list("INVITED")).toEqual(["Omar"]);
+    expect(await list("NOT_INVITED")).toEqual(["Left out", "Sara"]);
+    expect(await list("NO_NUMBER")).toEqual([]);
+  });
+
+  it("is only for guests this helper can see", async () => {
+    const a = await addGuest("Sara", "9000000001");
+    signInAs((await addMember("helper@test.local")).user);
+    expect((await mark([a])).json).toEqual({ updated: 0 });
+    signInAs(await makeUser("stranger@test.local"));
+    expect((await mark([a])).status).toBeGreaterThanOrEqual(403);
+    expect((await guest(a)).inviteStatus).toBe("NOT_STARTED");
+  });
+
+  it("can still be sent the invitation, to the WhatsApp number", async () => {
+    const a = await addGuest("Sara", "9000000001", { whatsapp: "+971 50 000 0001" });
+    await mark([a]);
+    const rows = async () => (await listInvitations(await requireAccess(fnId), { show: "ALL", page: 1 })).guests;
+    const [row] = await rows();
+    expect(row).toMatchObject({ kind: "INVITE", inviteStatus: "MANUAL" });
+    expect(row.whatsAppUrl).toMatch(/^https:\/\/wa\.me\/971500000001\?/);
+    // A new calling number leaves the link alone. A new WhatsApp number replaces it.
+    await patch(a, { phone: "9000000005" });
+    expect((await rows())[0].link).toBe(row.link);
+    await patch(a, { whatsapp: "" });
+    const [now] = await rows();
+    expect(now.link).not.toBe(row.link);
+    expect(now.whatsAppUrl).toContain("wa.me/919000000005");
+  });
+});
+
 describe("connected WhatsApp sender", () => {
   const SECRET = "app-secret-for-tests";
   const NUMBER = "111222333444";
@@ -328,6 +387,20 @@ describe("connected WhatsApp sender", () => {
     expect((await send([b])).json.results[0]).toMatchObject({ result: "FAILED", reason: "WhatsApp said: Not a WhatsApp number" });
     expect((await prisma.guest.findUniqueOrThrow({ where: { id: b } })).inviteStatus).toBe("FAILED");
     expect((await send([b])).json.results[0].result).toBe("SENT"); // a failed one can be retried
+  });
+
+  it("uses the WhatsApp number to send, and to recognise who wrote", async () => {
+    await connect();
+    const a = await addGuest("Sara", "9000000001", { whatsapp: "+971 50 000 0001" });
+    await send([a]);
+    expect(sent.find((s) => s.url.endsWith("/messages"))!.body.to).toBe("+971500000001");
+    const text = (id: string, from: string, body: string) => hook({ messages: [{ id, from, type: "text", text: { body } }] });
+    await text("in.1", "919000000001", "STOP"); // the calling number is not on WhatsApp for this guest
+    expect((await prisma.guest.findUniqueOrThrow({ where: { id: a } })).waOptOut).toBe(false);
+    await text("in.2", "971500000001", "STOP");
+    expect((await prisma.guest.findUniqueOrThrow({ where: { id: a } })).waOptOut).toBe(true);
+    const none = await addGuest("Omar", "");
+    expect((await send([none])).json.results[0]).toMatchObject({ result: "SKIPPED", reason: "No phone number" });
   });
 
   it("records taps, texts and delivery from signed webhooks only", async () => {

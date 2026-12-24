@@ -9,6 +9,8 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 - **Event setup:** pick a type of event and get matching sub-functions and guest categories. Wedding card details are optional.
 - **Shared guest list:** invite helpers with a link, approve them, and choose what each one can see.
 - **Duplicate check:** numbers are compared without their country code or formatting, so `+971 50 000 0001` and `050 000 0001` match.
+- **Numbers when you have them:** only a name is needed. Add the calling number later, and a separate WhatsApp number when it is a different one. Pick the country and type just the number.
+- **Invited by phone:** mark guests you called or visited as invited, one by one or many at once, and list who is still left.
 - **Add from your phone:** pick people from your contacts (Chrome on Android), choose from an exported contacts file, or paste a list from WhatsApp.
 - **Add-yourself link:** share a link in a group. Families fill in their own details, and a manager approves them.
 - **Assistant (optional):** type, paste or send a screenshot, and it prepares the list and asks about what is missing.

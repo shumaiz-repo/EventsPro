@@ -3,7 +3,9 @@ import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import { requireManager, type Access } from "../access";
 import { assertFeature } from "../entitlements";
-import { markSharedSchema, replySchema, sendSchema, type MessageKind } from "../validation";
+import { CAN_UNDO, NOT_INVITED } from "../invite-status";
+import { waNumber } from "../phone";
+import { markInvitedSchema, markSharedSchema, replySchema, sendSchema, type MessageKind } from "../validation";
 import { guestWhere } from "./guests";
 import { newToken, rsvpUrl } from "./rsvp";
 import { WhatsAppError, openConnection, sendTemplate, sendText } from "./whatsapp";
@@ -52,8 +54,8 @@ export async function listInvitations(access: Access, f: InviteFilters) {
   assertCanInvite(access);
   const where: Prisma.GuestWhereInput = {
     AND: [guestWhere(access, { q: f.q }), { planStatus: { not: "EXCLUDED" } }],
-    ...(f.show === "NOT_INVITED" ? { inviteStatus: { in: ["NOT_STARTED", "FAILED"] as InviteStatus[] } } : {}),
-    ...(f.show === "NO_REPLY" ? { rsvpStatus: "PENDING" as RsvpStatus, inviteStatus: { notIn: ["NOT_STARTED", "FAILED"] as InviteStatus[] } } : {}),
+    ...(f.show === "NOT_INVITED" ? { inviteStatus: { in: NOT_INVITED } } : {}),
+    ...(f.show === "NO_REPLY" ? { rsvpStatus: "PENDING" as RsvpStatus, inviteStatus: { notIn: NOT_INVITED } } : {}),
     ...(f.show === "YES" || f.show === "NO" || f.show === "MAYBE" ? { rsvpStatus: f.show } : {}),
   };
   const [total, rows] = await Promise.all([
@@ -68,13 +70,13 @@ export async function listInvitations(access: Access, f: InviteFilters) {
       const link = rsvpUrl(g.rsvpToken!, access.fn.slug);
       const kind: MessageKind =
         g.rsvpStatus === "YES" && access.fn.passEnabled ? "PASS"
-        : g.rsvpStatus === "PENDING" && !["NOT_STARTED", "FAILED"].includes(g.inviteStatus) ? "REMINDER"
+        // Someone invited by phone can still be sent the invitation itself.
+        : g.rsvpStatus === "PENDING" && ![...NOT_INVITED, "MANUAL"].includes(g.inviteStatus) ? "REMINDER"
         : "INVITE";
-      const digits = g.phoneE164.replace(/\D/g, "");
+      const digits = waNumber(g).replace(/\D/g, "");
       return {
         id: g.id,
         name: g.name,
-        phone: g.phoneRaw,
         isSpecial: g.isSpecial,
         verified: g.planStatus === "VERIFIED",
         inviteStatus: g.inviteStatus,
@@ -101,6 +103,25 @@ async function withTokens<T extends Guest>(guests: T[]): Promise<T[]> {
   return guests.map((g) => (saved.has(g.id) ? { ...g, rsvpToken: saved.get(g.id)! } : g));
 }
 
+/**
+ * For guests who are called or visited. Works before the list is final, because people start phoning early.
+ * Undo also covers "opened in WhatsApp", when the message was never sent.
+ */
+export async function markInvited(access: Access, input: unknown) {
+  const { guestIds, invited } = markInvitedSchema.parse(input);
+  const r = await prisma.guest.updateMany({
+    where: {
+      AND: [
+        guestWhere(access, {}),
+        { id: { in: guestIds } },
+        invited ? { planStatus: { not: "EXCLUDED" }, inviteStatus: { in: NOT_INVITED } } : { inviteStatus: { in: CAN_UNDO } },
+      ],
+    },
+    data: invited ? { inviteStatus: "MANUAL", invitedAt: new Date() } : { inviteStatus: "NOT_STARTED", invitedAt: null },
+  });
+  return { updated: r.count };
+}
+
 /** Someone opened the prepared message in their own WhatsApp. We cannot see whether they pressed Send. */
 export async function markShared(access: Access, input: unknown) {
   assertCanInvite(access);
@@ -115,7 +136,7 @@ export async function markShared(access: Access, input: unknown) {
       },
     }),
     // A confirmed delivery from the connected sender says more than "shared", so it stays.
-    prisma.guest.updateMany({ where: { id: g.id, inviteStatus: { in: ["NOT_STARTED", "FAILED"] } }, data: { inviteStatus: "SHARED", invitedAt: new Date() } }),
+    prisma.guest.updateMany({ where: { id: g.id, inviteStatus: { in: [...NOT_INVITED, "MANUAL"] } }, data: { inviteStatus: "SHARED", invitedAt: new Date() } }),
   ]);
   return { ok: true };
 }
@@ -135,14 +156,14 @@ export async function sendFromSender(access: Access, input: unknown): Promise<{ 
   const one = async (g: Guest): Promise<SendResult> => {
     const base = { guestId: g.id, name: g.name };
     const skip = (reason: string): SendResult => ({ ...base, result: "SKIPPED", reason });
-    if (!g.phoneE164) return skip("No phone number");
+    if (!waNumber(g)) return skip("No phone number");
     if (g.waOptOut) return skip("Asked not to get messages");
     if (kind === "REMINDER" && g.rsvpStatus !== "PENDING" && g.rsvpStatus !== "MAYBE") return skip("Already replied");
     if (kind === "PASS" && (g.rsvpStatus !== "YES" || !access.fn.passEnabled)) return skip("Has not confirmed, or entry passes are off");
     if (kind === "INVITE") {
       // Only one request can claim a guest, so a double tap never invites twice.
       const stale = new Date(Date.now() - 10 * 60_000);
-      const free: InviteStatus[] = again ? ["NOT_STARTED", "FAILED", "SHARED", "SENT", "DELIVERED", "READ"] : ["NOT_STARTED", "FAILED"];
+      const free: InviteStatus[] = again ? [...NOT_INVITED, "MANUAL", "SHARED", "SENT", "DELIVERED", "READ"] : NOT_INVITED;
       const claim = await prisma.guest.updateMany({
         where: { id: g.id, OR: [{ inviteStatus: { in: free } }, { inviteStatus: "SENDING", updatedAt: { lt: stale } }] },
         data: { inviteStatus: "SENDING" },
@@ -155,7 +176,7 @@ export async function sendFromSender(access: Access, input: unknown): Promise<{ 
     const link = rsvpUrl(g.rsvpToken!, access.fn.slug);
     const data = { functionId: g.functionId, guestId: g.id, direction: "OUT" as const, kind, channel: "WHATSAPP", body: messageText(access.fn, g, link, kind), createdByMembershipId: access.membership.id };
     try {
-      const waMessageId = await sendTemplate(conn, kind, g.phoneE164, {
+      const waMessageId = await sendTemplate(conn, kind, waNumber(g), {
         name: g.name, event: access.fn.name, date: niceDate(access.fn.eventDate), venue: `${access.fn.venueName}, ${access.fn.venueCity}`, token: g.rsvpToken!,
       });
       await prisma.guestMessage.create({ data: { ...data, waMessageId, status: "SENT" } });
@@ -165,7 +186,7 @@ export async function sendFromSender(access: Access, input: unknown): Promise<{ 
       const reason = e instanceof WhatsAppError ? e.message : "Something went wrong.";
       if (!(e instanceof WhatsAppError)) console.error(e);
       await prisma.guestMessage.create({ data: { ...data, status: "FAILED", error: reason } });
-      if (kind === "INVITE") await prisma.guest.update({ where: { id: g.id }, data: { inviteStatus: "FAILED" } });
+      if (kind === "INVITE") await prisma.guest.update({ where: { id: g.id }, data: { inviteStatus: g.inviteStatus === "MANUAL" ? "MANUAL" : "FAILED" } });
       return { ...base, result: "FAILED", reason };
     }
   };
@@ -183,13 +204,13 @@ export async function listMessages(access: Access) {
   requireManager(access);
   const rows = await prisma.guestMessage.findMany({
     where: { functionId: access.fn.id, guest: { deletedAt: null }, direction: "IN" },
-    include: { guest: { select: { id: true, name: true, phoneE164: true, rsvpStatus: true, isSpecial: true } } },
+    include: { guest: { select: { id: true, name: true, phoneE164: true, waE164: true, rsvpStatus: true, isSpecial: true } } },
     orderBy: { createdAt: "desc" },
     take: 300,
   });
   return rows.map((m) => ({
     id: m.id,
-    guest: { id: m.guest.id, name: m.guest.name, digits: m.guest.phoneE164.replace(/\D/g, ""), rsvpStatus: m.guest.rsvpStatus, isSpecial: m.guest.isSpecial },
+    guest: { id: m.guest.id, name: m.guest.name, digits: waNumber(m.guest).replace(/\D/g, ""), rsvpStatus: m.guest.rsvpStatus, isSpecial: m.guest.isSpecial },
     body: m.body,
     channel: m.channel,
     unread: !m.readAt,
@@ -220,7 +241,7 @@ export async function replyToGuest(access: Access, input: unknown) {
   const conn = await openConnection(access.fn.id);
   if (!conn) throw errors.invalid("Connect a WhatsApp sender in Settings first.");
   try {
-    const waMessageId = await sendText(conn, g.phoneE164, text);
+    const waMessageId = await sendText(conn, waNumber(g), text);
     await prisma.guestMessage.create({
       data: { functionId: g.functionId, guestId, direction: "OUT", kind: "REPLY", channel: "WHATSAPP", body: text, waMessageId, status: "SENT", createdByMembershipId: access.membership.id },
     });

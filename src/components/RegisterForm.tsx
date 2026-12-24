@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useAction } from "./api";
 import { SaveError } from "./Feedback";
+import { PhoneField } from "./PhoneInput";
 import { Button, Card, Field, inputCls } from "./ui";
 
 export interface RegisterValues { name: string; phone: string; city: string; eventType: string; expectedGuests: string; message: string; requestedPlan: string }
@@ -19,9 +20,7 @@ export function RegisterForm({ initial, types, plans, again }: { initial: Regist
     <Card className="p-5">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("/api/register", { body: { ...v, acceptTerms } }); router.replace("/register"); router.refresh(); window.scrollTo(0, 0); }); }}>
         <Field label="Your name" required><input className={inputCls} required maxLength={120} autoComplete="name" value={v.name} onChange={set("name")} /></Field>
-        <Field label="WhatsApp number" required hint="With the country code, such as +91 or +971. We use it to tell you when you are approved.">
-          <input className={inputCls} type="tel" required maxLength={30} autoComplete="tel" placeholder="+91 98470 12345" value={v.phone} onChange={set("phone")} />
-        </Field>
+        <PhoneField label="WhatsApp number" required hint="We use it to tell you when you are approved." value={v.phone} onChange={(phone) => setV({ ...v, phone })} autoComplete="tel" />
         <Field label="City" required><input className={inputCls} required maxLength={120} autoComplete="address-level2" value={v.city} onChange={set("city")} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="What are you planning?" required>

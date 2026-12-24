@@ -104,7 +104,7 @@ export function ImportWizard({ functionId }: { functionId: string }) {
       <Card className="space-y-4">
         <div>
           <h2 className="font-semibold">1. Get the template</h2>
-          <p className="text-sm text-stone-600">One household per row. Name and Phone are required. The Excel template has dropdowns for Category and Location.</p>
+          <p className="text-sm text-stone-600">One household per row. Only the name is required: leave Phone blank if you do not have it, and fill in WhatsApp only when it is a different number. The Excel template has dropdowns for Category and Location.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <a href={`/api/guests/template?functionId=${functionId}&format=xlsx`} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold hover:bg-stone-100">
               <FileSpreadsheet className="size-4" /> Excel template
@@ -168,7 +168,7 @@ export function ImportWizard({ functionId }: { functionId: string }) {
                     <td className="p-2 text-stone-500">{r.rowNumber}</td>
                     <td className="p-2">{STATUS_BADGE[r.status]}</td>
                     <td className="p-2 font-medium">{r.name || "—"}</td>
-                    <td className="hidden whitespace-nowrap p-2 sm:table-cell">{r.phone}</td>
+                    <td className="hidden whitespace-nowrap p-2 sm:table-cell">{r.phone || (!r.whatsapp && "No number")}{r.whatsapp && <span className="block text-xs text-stone-500">WhatsApp {r.whatsapp}</span>}</td>
                     <td className="hidden p-2 md:table-cell">{r.invitedTo.join(", ")}</td>
                     <td className="p-2 text-right">{r.status === "ERROR" ? "" : r.headcount}</td>
                     <td className="p-2 text-xs">
@@ -176,7 +176,8 @@ export function ImportWizard({ functionId }: { functionId: string }) {
                         <div key={i} className="text-red-700">{e.column}: {e.message}</div>
                       ))}
                       {r.duplicateOf && <div>Already added by {r.duplicateOf.addedByDisplayName} — {r.duplicateOf.name}</div>}
-                      {r.duplicateOfRow && <div>Same phone as row {r.duplicateOfRow}</div>}
+                      {r.addNumberTo && <a className="font-medium text-brand-700 underline" href={`/f/${functionId}/guests/${r.addNumberTo}`} target="_blank" rel="noreferrer">They have no number yet. Open them to add it</a>}
+                      {r.duplicateOfRow && <div>Same person as row {r.duplicateOfRow}</div>}
                       {r.status === "DUPLICATE" && (
                         <label className="mt-1 flex items-center gap-1 font-medium">
                           <input type="checkbox" className="size-4" checked={addAnyway.has(r.rowNumber)}

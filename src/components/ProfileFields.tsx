@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import { PhoneInput } from "./PhoneInput";
 import { Button, Field, inputCls } from "./ui";
 
 export type ProfileKind = "WEDDING" | "COUPLE" | "HOST" | "ALUMNI" | "NONE";
@@ -144,9 +145,9 @@ export function ProfileFields({
       <fieldset className="space-y-2 rounded-xl border border-stone-200 p-3">
         <legend className="px-1 text-sm font-semibold">RSVP contacts</legend>
         {value.rsvpContacts.map((c, i) => (
-          <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
             <input className={inputCls} placeholder="Name" value={c.name} onChange={(e) => set({ rsvpContacts: value.rsvpContacts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
-            <input className={inputCls} placeholder="Phone" inputMode="tel" value={c.phone} onChange={(e) => set({ rsvpContacts: value.rsvpContacts.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)) })} />
+            <PhoneInput className="order-last col-span-2 sm:order-none sm:col-span-1" label={`Phone of ${c.name || "this contact"}`} value={c.phone} onChange={(phone) => set({ rsvpContacts: value.rsvpContacts.map((x, j) => (j === i ? { ...x, phone } : x)) })} />
             <button type="button" aria-label="Remove" className="p-2 text-stone-500" onClick={() => set({ rsvpContacts: value.rsvpContacts.filter((_, j) => j !== i) })}>
               <Trash2 className="size-4" />
             </button>

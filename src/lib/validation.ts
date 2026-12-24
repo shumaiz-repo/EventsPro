@@ -162,9 +162,14 @@ export const locationSchema = z.object({
 
 export const PLAN_STATUSES = ["DRAFT", "VERIFIED", "EXCLUDED"] as const;
 
+/** Blank when there is no number yet. */
+const optPhone = z.string().trim().max(40).nullable().optional();
+
 export const guestCreateSchema = z.object({
   name: reqText(2, 120, "Name"),
-  phone: reqText(5, 40, "Phone number"),
+  phone: optPhone,
+  /** Only when it is not the calling number. */
+  whatsapp: optPhone,
   subFunctionIds: z.array(z.string()).min(1, "Choose at least one sub-function"),
   categoryId: optId,
   locationId: optId,
@@ -183,8 +188,6 @@ export const guestUpdateSchema = guestCreateSchema
   .partial()
   .extend({
     planStatus: z.enum(PLAN_STATUSES).optional(),
-    // Blank is allowed because quick add can save a guest without a number (see updateGuest).
-    phone: z.union([z.literal(""), reqText(5, 40, "Phone number")]).optional(),
     // No default here: zod 4 applies defaults even to optional fields, so an edit that
     // leaves the headcount out would reset it to 1.
     expectedHeadcount: z.coerce.number().int().min(1, "At least 1").max(50).optional(),
@@ -205,6 +208,7 @@ const bulkCount = z.union([z.string().max(10), z.number()]).nullable().optional(
 export const bulkRowSchema = z.object({
   name: z.string().max(300),
   phone: z.string().max(60),
+  whatsapp: z.string().max(60).default(""),
   category: z.string().max(100).default(""),
   location: z.string().max(100).default(""),
   subFunctionIds: z.array(z.string()).max(50),
@@ -213,8 +217,6 @@ export const bulkRowSchema = z.object({
   ladies: bulkCount,
   kids: bulkCount,
   notes: z.string().max(500).default(""),
-  /** Save this guest although there is no phone number. */
-  noPhone: z.boolean().default(false),
   /** Save this guest although it looks like a duplicate. */
   addAnyway: z.boolean().default(false),
   /** "Add yourself" requests this row answers. */
@@ -296,6 +298,7 @@ export const guestMessageSchema = z.object({ message: reqText(1, 1000, "Message"
 export const MESSAGE_KINDS = ["INVITE", "REMINDER", "PASS"] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
+export const markInvitedSchema = z.object({ guestIds: z.array(z.string()).min(1).max(5000), invited: z.boolean() });
 export const markSharedSchema = z.object({ guestId: z.string().min(1), kind: z.enum(MESSAGE_KINDS) });
 export const sendSchema = z.object({
   guestIds: z.array(z.string()).min(1).max(25),

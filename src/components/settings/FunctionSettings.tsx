@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Lock, Unlock } from "lucide-react";
 import { api, useAction } from "../api";
 import { SaveError, useToast } from "../Feedback";
+import { CountryOptions, PhoneField } from "../PhoneInput";
 import { ProfileFields, profilePayload, type ProfileKind, type ProfileState } from "../ProfileFields";
 import { Button, Card, Field, inputCls } from "../ui";
 
@@ -73,7 +74,7 @@ export function FunctionSettings({ fn }: { fn: Fn }) {
             <Field label="Main venue" required><input className={inputCls} value={v.venueName} onChange={set("venueName")} required /></Field>
             <Field label="Town or city" required><input className={inputCls} value={v.venueCity} onChange={set("venueCity")} required /></Field>
             <Field label="Host or contact name" required><input className={inputCls} value={v.hostName} onChange={set("hostName")} required /></Field>
-            <Field label="Contact phone"><input className={inputCls} inputMode="tel" value={v.hostPhone} onChange={set("hostPhone")} /></Field>
+            <PhoneField label="Contact phone" value={v.hostPhone} onChange={(hostPhone) => setV({ ...v, hostPhone })} defaultCountryCode={fn.defaultCountryCode} />
           </div>
           <Field label="Notes"><textarea className={inputCls} rows={2} value={v.notes} onChange={set("notes")} /></Field>
           <Button type="submit" disabled={pending}>Save basics</Button>
@@ -84,7 +85,7 @@ export function FunctionSettings({ fn }: { fn: Fn }) {
         <Card className="space-y-4">
           <h2 className="font-semibold">Phone and report settings</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Default country code" hint="Used for numbers typed without a code."><input className={inputCls} value={v.defaultCountryCode} onChange={set("defaultCountryCode")} pattern="\+\d{1,3}" /></Field>
+            <Field label="Usual country for phone numbers" hint="Chosen for you when someone adds a number, and used for lists without a country code."><select className={inputCls} value={v.defaultCountryCode} onChange={(e) => setV({ ...v, defaultCountryCode: e.target.value })}><CountryOptions current={v.defaultCountryCode} /></select></Field>
             <Field label="Kids are under (age)"><input type="number" min={1} max={18} className={inputCls} value={v.kidsAgeLimit} onChange={set("kidsAgeLimit")} /></Field>
             <Field label="Plates per kid" hint="0.5 = half a plate"><input type="number" min={0} max={1} step={0.1} className={inputCls} value={v.kidPlateFactor} onChange={set("kidPlateFactor")} /></Field>
             <Field label="Food buffer %"><input type="number" min={0} max={100} className={inputCls} value={v.foodBufferPct} onChange={set("foodBufferPct")} /></Field>

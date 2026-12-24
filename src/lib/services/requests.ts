@@ -96,6 +96,7 @@ export async function getSelfAddForm(token: string) {
     eventDate: fn.eventDate.toISOString().slice(0, 10),
     venueCity: fn.venueCity,
     kidsAgeLimit: fn.kidsAgeLimit,
+    defaultCountryCode: fn.defaultCountryCode,
     locations,
   };
 }

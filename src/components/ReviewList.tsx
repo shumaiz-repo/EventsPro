@@ -7,6 +7,7 @@ import type { ParsedContact } from "@/lib/contacts";
 import type { PreviewRow } from "@/lib/services/import";
 import { api, ApiFailure, useAction } from "./api";
 import { SaveError } from "./Feedback";
+import { PhoneField, PhoneInput } from "./PhoneInput";
 import { Badge, Button, Card, Chip, Field, cn, inputCls } from "./ui";
 
 export type Opt = { id: string; name: string };
@@ -16,6 +17,7 @@ export type SubOpt = Opt & { isMain: boolean };
 export interface EventLists {
   functionId: string;
   kidsAgeLimit: number;
+  defaultCountryCode: string;
   subFunctions: SubOpt[];
   categories: Opt[];
   locations: Opt[];
@@ -26,6 +28,8 @@ export interface ReviewRow {
   include: boolean;
   name: string;
   phone: string;
+  /** Only when it is not the calling number. */
+  whatsapp: string;
   /** Every number the contact has, so another one can be chosen. */
   phones: string[];
   headcount: string;
@@ -36,7 +40,6 @@ export interface ReviewRow {
   location: string;
   subIds: string[];
   notes: string;
-  noPhone: boolean;
   addAnyway: boolean;
   requestIds: string[];
 }
@@ -51,6 +54,7 @@ export function newRow(lists: EventLists, r: Partial<ReviewRow> = {}): ReviewRow
     include: true,
     name: "",
     phone: "",
+    whatsapp: "",
     phones: [],
     headcount: "",
     gents: "",
@@ -60,7 +64,6 @@ export function newRow(lists: EventLists, r: Partial<ReviewRow> = {}): ReviewRow
     location: "",
     subIds: main ? [main.id] : [],
     notes: "",
-    noPhone: false,
     addAnyway: false,
     requestIds: [],
     ...r,
@@ -91,6 +94,7 @@ function joinRows(a: ReviewRow, b: ReviewRow): ReviewRow {
   return {
     ...a,
     phone: a.phone || b.phone,
+    whatsapp: a.whatsapp || (a.phone ? "" : b.whatsapp),
     phones: [...new Set([...a.phones, ...b.phones])],
     headcount: String(people(a) + people(b)),
     gents: both ? add(a.gents, b.gents) : "",
@@ -104,6 +108,7 @@ function joinRows(a: ReviewRow, b: ReviewRow): ReviewRow {
 const payload = (r: ReviewRow) => ({
   name: r.name,
   phone: r.phone,
+  whatsapp: r.whatsapp,
   category: r.category,
   location: r.location,
   subFunctionIds: r.subIds,
@@ -112,7 +117,6 @@ const payload = (r: ReviewRow) => ({
   ladies: r.ladies,
   kids: r.kids,
   notes: r.notes,
-  noPhone: r.noPhone,
   addAnyway: r.addAnyway,
   requestIds: r.requestIds,
 });
@@ -259,7 +263,7 @@ export function ReviewList({
                     <input aria-label="Name" className={cn(inputCls, "font-medium")} placeholder="Name" value={r.name} maxLength={120} onChange={(e) => update(r.key, { name: e.target.value })} />
                     <input aria-label="Number of people" title="Number of people" type="number" inputMode="numeric" min={1} max={50} className={cn(inputCls, "text-center")} placeholder="1"
                       value={hasBreakdown(r) ? String(breakdownTotal(r)) : r.headcount} disabled={hasBreakdown(r)} onChange={(e) => update(r.key, { headcount: e.target.value })} />
-                    <input aria-label="Phone number" type="tel" className={cn(inputCls, "col-span-2")} placeholder="Phone number" value={r.phone} maxLength={40} onChange={(e) => update(r.key, { phone: e.target.value, noPhone: false })} />
+                    <PhoneInput className="col-span-2" label="Calling number" defaultCountryCode={lists.defaultCountryCode} value={r.phone} onChange={(phone) => update(r.key, { phone })} />
                     {r.phones.length > 1 && (
                       <div className="col-span-2 flex flex-wrap gap-1.5" role="group" aria-label="Other numbers">
                         {r.phones.map((p) => <Chip key={p} selected={p === r.phone} onClick={() => update(r.key, { phone: p })}>{p}</Chip>)}
@@ -272,14 +276,12 @@ export function ReviewList({
                 </div>
 
                 {c?.status === "ERROR" && c.errors.map((e, n) => <p key={n} className="pl-8 text-sm text-red-700">{e.message}</p>)}
-                {r.include && !r.phone.trim() && (
-                  <label className="flex min-h-10 items-center gap-2 pl-8 text-sm">
-                    <input type="checkbox" className="size-5" checked={r.noPhone} onChange={(e) => update(r.key, { noPhone: e.target.checked })} /> Add without a number
-                  </label>
-                )}
+                {r.include && !r.phone.trim() && !r.whatsapp.trim() && <p className="pl-8 text-sm text-stone-500">No number yet. You can add it later.</p>}
+                {!expanded && r.whatsapp && <p className="pl-8 text-sm text-stone-600">WhatsApp: {r.whatsapp}</p>}
                 {c?.status === "DUPLICATE" && (
                   <div className="ml-8 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
                     {c.duplicateOf ? `Already on the list: ${c.duplicateOf.name}, added by ${c.duplicateOf.addedByDisplayName}.` : "The same person is higher up in this list."}
+                    {c.addNumberTo && <> They have no number yet. <a className="font-medium underline" href={`/f/${lists.functionId}/guests/${c.addNumberTo}`} target="_blank" rel="noreferrer">Open them to add it</a></>}
                     <label className="mt-1 flex min-h-10 items-center gap-2 font-medium">
                       <input type="checkbox" className="size-5" checked={r.addAnyway} onChange={(e) => update(r.key, { addAnyway: e.target.checked })} /> Add anyway
                     </label>
@@ -295,6 +297,7 @@ export function ReviewList({
 
                 {expanded && (
                   <div className="space-y-3 border-t border-stone-100 pt-3">
+                    <PhoneField label="WhatsApp number, if it is different" defaultCountryCode={lists.defaultCountryCode} value={r.whatsapp} onChange={(whatsapp) => update(r.key, { whatsapp })} />
                     <div className="grid grid-cols-3 gap-2">
                       {([["Gents", "gents"], ["Ladies", "ladies"], [`Kids (<${lists.kidsAgeLimit})`, "kids"]] as const).map(([label, k]) => (
                         <Field key={k} label={label}>

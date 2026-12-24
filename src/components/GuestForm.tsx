@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
-import { normalizePhone } from "@/lib/phone";
 import { QUESTIONS, QUESTION_KEYS, type CustomQuestion, type Preferences } from "@/lib/preferences";
 import type { GuestDto, MinimalCard } from "@/lib/services/guests";
 import { api, ApiFailure, useAction } from "./api";
 import { SaveError, useToast } from "./Feedback";
+import { PhoneField } from "./PhoneInput";
 import { QuestionFields } from "./QuestionFields";
 import { Button, Card, Chip, Field, PlanBadge, inputCls } from "./ui";
 
@@ -47,31 +47,22 @@ interface Duplicate {
 
 const lastKey = (fid: string) => `eventspro:last:${fid}`;
 
-const EXPECTED_LENGTH: Record<string, number> = { "+91": 10, "+971": 9 };
-
-function phoneHint(raw: string, info: ReturnType<typeof normalizePhone> | null, defaultCc: string): string {
-  if (!info) return "Include +971, +966 … for numbers outside India";
-  if (!info.valid) return "This does not look like a phone number";
-  const typedCode = /^\s*(\+|00)/.test(raw);
-  const expected = EXPECTED_LENGTH[defaultCc];
-  if (!typedCode && info.countryCode === defaultCc && expected && info.national.length !== expected) {
-    return "Looks like a number from another country — add its code, e.g. +971 50 …";
-  }
-  return `Saved as ${info.e164}`;
-}
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
 export function GuestForm(props: Props) {
   const { functionId, guest, subFunctions } = props;
   const router = useRouter();
   const editing = !!guest;
-  const phoneRequired = !(editing && !guest.phone); // quick add can save a guest without a number
   const readOnly = editing && !guest.canEdit;
   const mainId = subFunctions.find((s) => s.isMain)?.id ?? subFunctions[0]?.id;
 
   const [categories, setCategories] = useState(props.categories);
   const [name, setName] = useState(guest?.name ?? "");
-  const [phone, setPhone] = useState(guest?.phone ?? "");
+  // Numbers typed without a code were saved with the event's country at that time.
+  const [phone, setPhone] = useState(guest ? (guest.phone.startsWith("+") ? guest.phone : guest.phoneE164) : "");
+  const [whatsapp, setWhatsapp] = useState(guest?.whatsapp ? (guest.whatsapp.startsWith("+") ? guest.whatsapp : guest.whatsappE164) : "");
+  const [sameNumber, setSameNumber] = useState(!guest?.whatsapp);
+  const [added, setAdded] = useState(0); // starts the number boxes afresh after each guest
   const [subIds, setSubIds] = useState<string[]>(guest?.subFunctions.map((s) => s.id) ?? (mainId ? [mainId] : []));
   const [categoryId, setCategoryId] = useState(guest?.category?.id ?? "");
   const [locationId, setLocationId] = useState(guest?.location?.id ?? "");
@@ -110,11 +101,11 @@ export function GuestForm(props: Props) {
 
   const breakdownTotal = [gents, ladies, kids].reduce((s, v) => s + (Number(v) || 0), 0);
   const breakdownUsed = showBreakdown && [gents, ladies, kids].some((v) => v !== "");
-  const phoneInfo = useMemo(() => (phone.trim().length >= 6 ? normalizePhone(phone, props.defaultCountryCode) : null), [phone, props.defaultCountryCode]);
 
   const body = (force: boolean) => ({
     name,
     phone,
+    whatsapp: sameNumber ? "" : whatsapp,
     subFunctionIds: subIds,
     categoryId: categoryId || null,
     locationId: locationId || null,
@@ -159,6 +150,9 @@ export function GuestForm(props: Props) {
       setDup(null);
       setName("");
       setPhone("");
+      setWhatsapp("");
+      setSameNumber(true);
+      setAdded((n) => n + 1);
       setNotes("");
       setIsSpecial(false);
       setPrefs({});
@@ -213,13 +207,15 @@ export function GuestForm(props: Props) {
         <Field label="Full name / household name" required>
           <input ref={nameRef} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} disabled={readOnly} autoComplete="off" />
         </Field>
-        <Field
-          label="Phone number"
-          required={phoneRequired}
-          hint={phoneHint(phone, phoneInfo, props.defaultCountryCode)}
-        >
-          <input className={inputCls} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required={phoneRequired} disabled={readOnly} autoComplete="off" />
-        </Field>
+        <PhoneField key={`phone-${added}`} label="Calling number (optional)" hint={phone ? undefined : "Leave it empty if you do not have it. You can add it later."}
+          value={phone} onChange={setPhone} defaultCountryCode={props.defaultCountryCode} disabled={readOnly} />
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="size-5 shrink-0" checked={sameNumber} disabled={readOnly} onChange={(e) => setSameNumber(e.target.checked)} />
+          WhatsApp is on the same number
+        </label>
+        {!sameNumber && (
+          <PhoneField key={`whatsapp-${added}`} label="WhatsApp number" value={whatsapp} onChange={setWhatsapp} defaultCountryCode={props.defaultCountryCode} disabled={readOnly} />
+        )}
 
         <div>
           <span className="mb-1 block text-sm font-medium text-stone-700">Invited to <span className="text-red-600">*</span></span>

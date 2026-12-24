@@ -1,27 +1,30 @@
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { prisma } from "../db";
 import { ApiError, errors } from "../http";
 import { assertContributorCanWrite, requireManager, type Access } from "../access";
-import { normalizePhone } from "../phone";
+import { normalizePhone, numberColumns, waNumber } from "../phone";
 import { assertCanAddGuests } from "../entitlements";
 import { categoryKey, cleanName } from "../presets";
 import { parseCsv, toCsv } from "../csv";
 import type { BulkRow } from "@/lib/validation";
-import { computeHeadcount, guestInclude, minimalCard, type MinimalCard } from "./guests";
+import { NO_NUMBER, canEditGuest, computeHeadcount, guestInclude, likeText, minimalCard, namesSeenBy, type MinimalCard } from "./guests";
 
 export const TEMPLATE_HEADERS = [
-  "Name", "Phone", "Category", "Location", "Invited To", "Headcount", "Gents", "Ladies", "Kids", "Notes",
+  "Name", "Phone", "WhatsApp", "Category", "Location", "Invited To", "Headcount", "Gents", "Ladies", "Kids", "Notes",
 ] as const;
 export const MAX_IMPORT_ROWS = 2000;
 // Vercel refuses requests above 4.5 MB.
 export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 
-type Field = "name" | "phone" | "category" | "location" | "invitedTo" | "headcount" | "gents" | "ladies" | "kids" | "notes";
+type Field = "name" | "phone" | "whatsapp" | "category" | "location" | "invitedTo" | "headcount" | "gents" | "ladies" | "kids" | "notes";
 
 const HEADER_ALIASES: Record<string, Field> = {
   name: "name", fullname: "name", householdname: "name", fullnamehouseholdname: "name", guest: "name",
-  phone: "phone", phonenumber: "phone", mobile: "phone", whatsapp: "phone",
+  phone: "phone", phonenumber: "phone", phoneno: "phone", mobile: "phone", mobilenumber: "phone", mobileno: "phone",
+  calling: "phone", callingnumber: "phone", contact: "phone", contactnumber: "phone", contactno: "phone",
+  whatsapp: "whatsapp", whatsappnumber: "whatsapp", whatsappno: "whatsapp",
   category: "category",
   location: "location", currentlocation: "location", place: "location",
   invitedto: "invitedTo", subfunctions: "invitedTo", functions: "invitedTo",
@@ -31,7 +34,7 @@ const HEADER_ALIASES: Record<string, Field> = {
 };
 
 const COLUMN_LABEL: Record<Field, string> = {
-  name: "Name", phone: "Phone", category: "Category", location: "Location", invitedTo: "Invited To",
+  name: "Name", phone: "Phone", whatsapp: "WhatsApp", category: "Category", location: "Location", invitedTo: "Invited To",
   headcount: "Headcount", gents: "Gents", ladies: "Ladies", kids: "Kids", notes: "Notes",
 };
 
@@ -51,9 +54,9 @@ export async function buildTemplate(access: Access, format: "csv" | "xlsx") {
   const wb = new ExcelJS.Workbook();
   wb.creator = "EventsPro";
   const ws = wb.addWorksheet("Guests", { views: [{ state: "frozen", ySplit: 1 }] });
-  ws.columns = TEMPLATE_HEADERS.map((h) => ({ header: h === "Name" || h === "Phone" ? `${h}*` : h, width: h === "Notes" ? 40 : h === "Name" || h === "Invited To" ? 32 : 16 }));
+  ws.columns = TEMPLATE_HEADERS.map((h) => ({ header: h === "Name" ? `${h}*` : h, width: h === "Notes" ? 40 : h === "Name" || h === "Invited To" ? 32 : 16 }));
   ws.getRow(1).font = { bold: true };
-  ws.getColumn(2).numFmt = "@"; // keep leading + and 0 in phone numbers
+  for (const c of [2, 3]) ws.getColumn(c).numFmt = "@"; // keep leading + and 0 in phone numbers
 
   const lists = wb.addWorksheet("Lists");
   lists.getCell("A1").value = "Categories";
@@ -64,13 +67,13 @@ export async function buildTemplate(access: Access, format: "csv" | "xlsx") {
   subFunctions.forEach((s, i) => (lists.getCell(i + 2, 3).value = s.name));
   for (let r = 2; r <= MAX_IMPORT_ROWS + 1; r++) {
     if (categories.length) {
-      ws.getCell(r, 3).dataValidation = {
+      ws.getCell(r, 4).dataValidation = {
         type: "list", allowBlank: true, showErrorMessage: false,
         formulae: [`Lists!$A$2:$A$${categories.length + 1}`],
       };
     }
     if (locations.length) {
-      ws.getCell(r, 4).dataValidation = {
+      ws.getCell(r, 5).dataValidation = {
         type: "list", allowBlank: true, showErrorMessage: false,
         formulae: [`Lists!$B$2:$B$${locations.length + 1}`],
       };
@@ -83,8 +86,9 @@ export async function buildTemplate(access: Access, format: "csv" | "xlsx") {
   [
     `Guest list template for ${access.fn.name}`,
     "",
-    "Fill the Guests sheet, one household per row. Name and Phone are required.",
-    "Phone: include the country code for numbers outside India, e.g. +971 50 123 4567.",
+    "Fill the Guests sheet, one household per row. Only the name is required.",
+    `Phone: the number you call. Leave it blank if you do not have it yet. Add the country code for numbers outside ${access.fn.defaultCountryCode}, e.g. +971 50 123 4567.`,
+    "WhatsApp: fill this in only when it is a different number.",
     "Category: pick from the list, or type a new one (you can create it during import).",
     "Location: pick from the list; anything else becomes Other.",
     `Invited To: sub-function names separated by ; — leave blank for the Main one (${main}).`,
@@ -149,6 +153,7 @@ export interface PreviewRow {
   errors: { column: string; message: string }[];
   name: string;
   phone: string;
+  whatsapp: string; // "" when it is the calling number
   category: string | null;
   newCategory: boolean;
   location: string | null;
@@ -159,14 +164,17 @@ export interface PreviewRow {
   kids: number | null;
   notes: string | null;
   duplicateOf: MinimalCard | null;
+  /** The saved guest, when they have no number yet and this row does. */
+  addNumberTo: string | null;
   duplicateOfRow: number | null;
 }
 
 interface ResolvedRow extends PreviewRow {
   raw: string[];
-  matchKey: string; // "" when the guest has no number
-  dupKey: string;
-  e164: string;
+  numbers: ReturnType<typeof numberColumns>;
+  /** What this row is found by, and what it looks for among guests and earlier rows. */
+  ownKeys: string[];
+  lookKeys: string[];
   subFunctionIds: string[];
   categoryId: string | null;
   locationId: string | null;
@@ -179,8 +187,17 @@ function parseCount(v: string | undefined): number | null | "bad" {
   return Number(s);
 }
 
-/** A case-insensitive "equals" runs as ILIKE, where % and _ would match anything. */
-const likeText = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+/**
+ * Guests are the same person when either number matches. Without a number on one side, the name is compared.
+ * "bare:" is a guest who has no number yet.
+ */
+function personKeys(name: string, n: { phoneMatchKey: string; waMatchKey: string | null }) {
+  const who = name.trim().toLowerCase();
+  const numbers = [n.phoneMatchKey, n.waMatchKey].filter((k): k is string => !!k);
+  return numbers.length
+    ? { own: [...numbers, `name:${who}`], look: [...numbers, `bare:${who}`] }
+    : { own: [`name:${who}`, `bare:${who}`], look: [`name:${who}`] };
+}
 
 /** `bulk` holds what the review screen knows beyond the text columns, one entry per data row. */
 async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): Promise<{ header: string[]; rows: ResolvedRow[] }> {
@@ -191,8 +208,14 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
     const key = HEADER_ALIASES[h.toLowerCase().replace(/[^a-z]/g, "")];
     if (key && colOf[key] === undefined) colOf[key] = i;
   });
+  // A file with one number column headed "WhatsApp".
+  if (colOf.phone === undefined && colOf.whatsapp !== undefined) {
+    colOf.phone = colOf.whatsapp;
+    delete colOf.whatsapp;
+  }
+  // The column has to be there, so a heading we do not know never drops everyone's number unnoticed.
   if (colOf.name === undefined || colOf.phone === undefined) {
-    throw errors.invalid("The file needs Name and Phone columns. Download the template to see the layout.");
+    throw errors.invalid("The file needs Name and Phone columns (a phone can be left blank). Download the template to see the layout.");
   }
   const dataRows = rows.slice(1);
   if (dataRows.length > MAX_IMPORT_ROWS) throw errors.invalid(`The file has more than ${MAX_IMPORT_ROWS} rows.`);
@@ -220,12 +243,13 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
     if (name.length > 120) err("name", "Name is longer than 120 characters.");
 
     const phoneRaw = get("phone");
-    const phone = normalizePhone(phoneRaw, access.fn.defaultCountryCode);
-    const noPhone = !phoneRaw && !!bulk?.[idx].noPhone;
-    if (noPhone) {
-      /* chosen on the review screen */
-    } else if (!phoneRaw) err("phone", "Phone is required.");
-    else if (!phone.valid) err("phone", "Not a valid phone number.");
+    const phone = phoneRaw ? normalizePhone(phoneRaw, access.fn.defaultCountryCode) : null;
+    if (phone && !phone.valid) err("phone", "Not a valid phone number.");
+    const waRaw = get("whatsapp");
+    const wa = waRaw ? normalizePhone(waRaw, access.fn.defaultCountryCode) : null;
+    if (wa && !wa.valid) err("whatsapp", "Not a valid WhatsApp number.");
+    const numbers = numberColumns(phone, wa);
+    const keys = personKeys(name, numbers);
 
     const invitedNames = get("invitedTo").split(/[;,\n]/).map((s) => s.trim()).filter(Boolean);
     const subFunctionIds: string[] = [];
@@ -281,9 +305,10 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
       raw,
       name,
       phone: phoneRaw,
-      matchKey: noPhone ? "" : phone.matchKey,
-      dupKey: noPhone ? `name:${name.toLowerCase()}` : phone.matchKey,
-      e164: noPhone ? "" : phone.e164,
+      whatsapp: numbers.waRaw ?? "",
+      numbers,
+      ownKeys: keys.own,
+      lookKeys: keys.look,
       category: cat?.name ?? (catName || null),
       newCategory: !!catName && !cat,
       categoryId: cat?.id ?? null,
@@ -297,57 +322,47 @@ async function resolveRows(access: Access, rows: string[][], bulk?: BulkRow[]): 
       kids: hc.kidsCount,
       notes,
       duplicateOf: null,
+      addNumberTo: null,
       duplicateOfRow: null,
     };
   });
 
   // Duplicates against the database, then against earlier rows in the same file.
-  // Guests without a number are compared by name instead.
   const valid = resolved.filter((r) => r.status !== "ERROR");
-  const keys = [...new Set(valid.filter((r) => r.matchKey).map((r) => r.matchKey))];
-  const names = [...new Set(valid.filter((r) => !r.matchKey).map((r) => r.name))];
-  const existing = keys.length
-    ? await prisma.guest.findMany({
-        where: { functionId, deletedAt: null, phoneMatchKey: { in: keys } },
-        include: guestInclude,
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
-  // Someone who may not search by name only learns about names they added themselves.
-  const sameName = names.length
-    ? await prisma.guest.findMany({
-        where: {
-          functionId,
-          deletedAt: null,
-          OR: names.map((n) => ({ name: { equals: likeText(n), mode: "insensitive" as const } })),
-          ...(access.perms.canBrowseAll || access.perms.canSearchName ? {} : { addedByMembershipId: access.membership.id }),
-        },
-        include: guestInclude,
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
-  const existingByKey = new Map<string, (typeof existing)[number]>();
-  for (const g of existing) if (!existingByKey.has(g.phoneMatchKey)) existingByKey.set(g.phoneMatchKey, g);
-  for (const g of sameName) {
-    const key = `name:${g.name.toLowerCase()}`;
+  const keys = [...new Set(valid.flatMap((r) => [r.numbers.phoneMatchKey, r.numbers.waMatchKey]).filter((k): k is string => !!k))];
+  const names = [...new Set(valid.filter((r) => !r.numbers.phoneMatchKey && !r.numbers.waMatchKey).map((r) => r.name))];
+  const load = (where: Prisma.GuestWhereInput) =>
+    prisma.guest.findMany({ where: { AND: [where, { functionId, deletedAt: null }] }, include: guestInclude, orderBy: { createdAt: "asc" } });
+  const [sameNumber, sameName, bare] = await Promise.all([
+    keys.length ? load({ OR: [{ phoneMatchKey: { in: keys } }, { waMatchKey: { in: keys } }] }) : [],
+    names.length ? load({ OR: names.map((n) => ({ name: { equals: likeText(n), mode: "insensitive" as const } })), ...namesSeenBy(access) }) : [],
+    keys.length ? load({ ...NO_NUMBER, ...namesSeenBy(access) }) : [],
+  ]);
+  const existingByKey = new Map<string, (typeof sameNumber)[number]>();
+  const know = (key: string, g: (typeof sameNumber)[number]) => {
     if (!existingByKey.has(key)) existingByKey.set(key, g);
-  }
+  };
+  // Names come only from the two lists this person may see.
+  for (const g of sameNumber) for (const k of personKeys(g.name, g).own) if (!k.startsWith("name:")) know(k, g);
+  for (const g of [...sameName, ...bare]) for (const k of personKeys(g.name, g).own) if (k.includes(":")) know(k, g);
   const firstRowByKey = new Map<string, number>();
   for (const r of resolved) {
     if (r.status === "ERROR") continue;
-    const dbMatch = existingByKey.get(r.dupKey);
+    const dbMatch = r.lookKeys.map((k) => existingByKey.get(k)).find(Boolean);
+    const rowMatch = r.lookKeys.map((k) => firstRowByKey.get(k)).find(Boolean);
     if (dbMatch) {
       r.status = "DUPLICATE";
       r.duplicateOf = minimalCard(dbMatch);
-    } else if (firstRowByKey.has(r.dupKey)) {
+      if (!waNumber(dbMatch) && waNumber(r.numbers) && canEditGuest(access, dbMatch)) r.addNumberTo = dbMatch.id;
+    } else if (rowMatch) {
       r.status = "DUPLICATE";
-      r.duplicateOfRow = firstRowByKey.get(r.dupKey)!;
-    } else firstRowByKey.set(r.dupKey, r.rowNumber);
+      r.duplicateOfRow = rowMatch;
+    } else for (const k of r.ownKeys) if (!firstRowByKey.has(k)) firstRowByKey.set(k, r.rowNumber);
   }
   return { header, rows: resolved };
 }
 
-function publicRow({ raw: _raw, matchKey: _m, dupKey: _d, e164: _e, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
+function publicRow({ raw: _raw, numbers: _n, ownKeys: _o, lookKeys: _k, subFunctionIds: _s, categoryId: _c, locationId: _l, ...rest }: ResolvedRow): PreviewRow {
   return rest;
 }
 
@@ -383,7 +398,7 @@ function bulkToRows(bulk: BulkRow[]): string[][] {
   const n = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : String(v));
   return [
     [...TEMPLATE_HEADERS],
-    ...bulk.map((r) => [r.name, r.phone, r.category, r.location, "", n(r.headcount), n(r.gents), n(r.ladies), n(r.kids), r.notes]),
+    ...bulk.map((r) => [r.name, r.phone, r.whatsapp, r.category, r.location, "", n(r.headcount), n(r.gents), n(r.ladies), n(r.kids), r.notes]),
   ];
 }
 
@@ -451,16 +466,12 @@ export async function commitImport(access: Access, fileName: string, rows: strin
         }
       }
       // Rows added anyway point at the guest they duplicate (in the database or earlier in the file).
-      const firstIdByKey = new Map<string, string>();
-      for (const r of toAdd) if (r.status === "READY") firstIdByKey.set(r.dupKey, ids.get(r.rowNumber)!);
       await tx.guest.createMany({
         data: toAdd.map((r) => ({
           id: ids.get(r.rowNumber)!,
           functionId,
           name: r.name,
-          phoneRaw: r.phone,
-          phoneE164: r.e164,
-          phoneMatchKey: r.matchKey,
+          ...r.numbers,
           categoryId: r.categoryId,
           locationId: r.locationId,
           expectedHeadcount: r.headcount,
@@ -470,7 +481,7 @@ export async function commitImport(access: Access, fileName: string, rows: strin
           notes: r.notes,
           addedByMembershipId: access.membership.id,
           importBatchId: batch.id,
-          possibleDuplicateOfId: r.status === "DUPLICATE" ? (r.duplicateOf?.id ?? firstIdByKey.get(r.dupKey) ?? null) : null,
+          possibleDuplicateOfId: r.status === "DUPLICATE" ? (r.duplicateOf?.id ?? ids.get(r.duplicateOfRow!) ?? null) : null,
         })),
       });
       await tx.guestSubFunction.createMany({
@@ -490,7 +501,7 @@ export async function commitImport(access: Access, fileName: string, rows: strin
             ? r.errors.map((e) => `${e.column}: ${e.message}`).join(" ")
             : r.duplicateOf
               ? `Already added by ${r.duplicateOf.addedByDisplayName}`
-              : `Same phone as row ${r.duplicateOfRow}`,
+              : `Same person as row ${r.duplicateOfRow}`,
         ]),
       ])
     : null;

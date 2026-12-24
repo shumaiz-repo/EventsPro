@@ -7,6 +7,7 @@ export async function getEventLists(access: Access) {
   return {
     functionId: access.fn.id,
     kidsAgeLimit: access.fn.kidsAgeLimit,
+    defaultCountryCode: access.fn.defaultCountryCode,
     subFunctions: subFunctions.map((s) => ({ id: s.id, name: s.name, isMain: s.isMain })),
     categories: categories.map((c) => ({ id: c.id, name: c.name })),
     locations: locations.map((l) => ({ id: l.id, name: l.name })),

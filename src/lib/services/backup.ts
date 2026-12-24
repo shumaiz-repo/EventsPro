@@ -4,6 +4,7 @@ import { requireSettings, type Access } from "../access";
 import { safeFileName } from "../csv";
 import { arrangementLabel, customQuestionsOf, describePreferences, type Preferences } from "../preferences";
 import { getFunctionType } from "../presets";
+import { waNumber } from "../phone";
 import { TEMPLATE_HEADERS } from "./import";
 
 // Everything collected for one event in one Excel file. It is the organiser's own data, so every plan has it.
@@ -11,7 +12,7 @@ import { TEMPLATE_HEADERS } from "./import";
 
 const RSVP = { PENDING: "No reply", YES: "Yes", NO: "No", MAYBE: "Maybe" } as const;
 const PLAN = { DRAFT: "Draft", VERIFIED: "Verified", EXCLUDED: "Excluded" } as const;
-const INVITE = { NOT_STARTED: "Not sent", SHARED: "Shared", SENDING: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Failed" } as const;
+const INVITE = { NOT_STARTED: "Not sent", MANUAL: "By phone or in person", SHARED: "Shared", SENDING: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Failed" } as const;
 const VIA: Record<string, string> = { WEB: "Invitation page", WHATSAPP: "WhatsApp", ORGANISER: "Entered by the team", SHARED: "Shared from a phone" };
 const TASK = { NEW: "To do", IN_PROGRESS: "In progress", ARRANGED: "Arranged", CANCELLED: "Not needed" } as const;
 const ROLE = { SUPER_ADMIN: "Super Admin", OWNER: "Organiser", FUNCTION_MANAGER: "Function Manager", CONTRIBUTOR: "Contributor" } as const;
@@ -70,12 +71,12 @@ export async function buildBackup(access: Access) {
   wb.created = now;
 
   // The first columns are the import template's, so this file can be uploaded again on the Import page.
-  addSheet(
+  const list = addSheet(
     wb,
     "Guests",
     [
-      ...TEMPLATE_HEADERS.map((h): [string, number] => [h, h === "Name" || h === "Invited To" || h === "Notes" ? 32 : h === "Phone" ? 20 : 14]),
-      ["Plan status", 12], ["Special guest", 13], ["Invitation", 12], ["Invited at", 17],
+      ...TEMPLATE_HEADERS.map((h): [string, number] => [h, h === "Name" || h === "Invited To" || h === "Notes" ? 32 : h === "Phone" || h === "WhatsApp" ? 20 : 14]),
+      ["Plan status", 12], ["Special guest", 13], ["Invitation", 22], ["Invited at", 17],
       ["Reply", 10], ["Replied at", 17], ["Replied through", 20], ["People coming", 14], ["Gents coming", 13], ["Ladies coming", 13], ["Kids coming", 12],
       ...subs.map((s): [string, number] => [`Reply for ${s.name}`, 18]),
       ["Preferences", 50], ["Added by", 18], ["Added at", 17],
@@ -83,7 +84,7 @@ export async function buildBackup(access: Access) {
     guests.map((g) => {
       const invited = new Map(g.subFunctions.map((s) => [s.subFunctionId, s.rsvp]));
       return [
-        g.name, g.phoneE164 || g.phoneRaw, g.category?.name, g.location?.name, subs.filter((s) => invited.has(s.id)).map((s) => s.name).join("; "),
+        g.name, g.phoneE164 || g.phoneRaw, waNumber(g), g.category?.name, g.location?.name, subs.filter((s) => invited.has(s.id)).map((s) => s.name).join("; "),
         g.expectedHeadcount, g.gentsCount, g.ladiesCount, g.kidsCount, g.notes,
         PLAN[g.planStatus], g.isSpecial ? "Yes" : "", INVITE[g.inviteStatus], at(g.invitedAt),
         RSVP[g.rsvpStatus], at(g.rsvpAt), g.rsvpVia ? (VIA[g.rsvpVia] ?? g.rsvpVia) : "", g.rsvpHeadcount, g.rsvpGents, g.rsvpLadies, g.rsvpKids,
@@ -92,7 +93,8 @@ export async function buildBackup(access: Access) {
         g.addedBy.displayName, at(g.createdAt),
       ];
     }),
-  ).getColumn(2).numFmt = "@";
+  );
+  for (const c of [2, 3]) list.getColumn(c).numFmt = "@";
 
   addSheet(wb, "Messages", [["Date", 17], ["Guest", 28], ["Phone", 20], ["Direction", 14], ["Through", 20], ["Message", 80], ["Status", 14]],
     messages.map((m) => [at(m.createdAt), m.guest.name, m.guest.phoneRaw, m.direction === "IN" ? "From guest" : "To guest", VIA[m.channel] ?? m.channel, m.body, m.status]));

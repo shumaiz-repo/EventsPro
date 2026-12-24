@@ -43,7 +43,7 @@ function applyChanges(lists: EventLists, rows: ReviewRow[], sentKeys: string[], 
     }
     // Row numbers refer to the list as it was sent, not as it is by now.
     const key = sentKeys[row - 1];
-    next = action === "remove" ? next.filter((r) => r.key !== key) : next.map((r) => (r.key === key ? { ...r, ...fields, noPhone: fields.noPhone || (r.noPhone && !fields.phone) } : r));
+    next = action === "remove" ? next.filter((r) => r.key !== key) : next.map((r) => (r.key === key ? { ...r, ...fields } : r));
   }
   return next;
 }
@@ -77,7 +77,7 @@ export function AssistantChat({ lists, provider }: { lists: EventLists; provider
           images: pictures,
           history: messages.slice(-12).map((m) => ({ role: m.role, text: m.text })),
           draft: sent.map((r) => ({
-            name: r.name, phone: r.phone, category: r.category, location: r.location, headcount: r.headcount,
+            name: r.name, phone: r.phone, whatsapp: r.whatsapp, category: r.category, location: r.location, headcount: r.headcount,
             gents: r.gents, ladies: r.ladies, kids: r.kids, notes: r.notes,
             invitedTo: r.subIds.flatMap((id) => subName.get(id) ?? []),
           })),
