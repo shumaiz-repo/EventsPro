@@ -24,7 +24,7 @@ const PARTS = [
 ];
 
 const STEPS = [
-  ["Register", "Sign in with Google and tell us about your event."],
+  ["Register", "Sign in and tell us about your event."],
   ["Get approved", "We read every registration and message you on WhatsApp."],
   ["Create your event", "Choose the type. Its functions and guest groups are ready to use."],
   ["Bring your helpers", "Send them a link and start adding guests."],

@@ -44,5 +44,5 @@ export const List = ({ children }: { children: ReactNode }) => <ul className="li
 export function Contact() {
   const email = process.env.CONTACT_EMAIL?.trim();
   if (email) return <a href={`mailto:${email}`} className="font-medium text-brand-700 underline">{email}</a>;
-  return <>the support address that Google shows for EventsPro when you sign in</>;
+  return <>the support address that Google shows for EventsPro when you choose Continue with Google</>;
 }

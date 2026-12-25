@@ -1,13 +1,21 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
+import { userFromEmailCode, type EmailCodeProblem } from "@/lib/services/email-code";
 import { isSuperAdminEmail } from "@/lib/super-admin";
 
 /** Email-only login for local testing of several roles. Never on in production. */
 export const devLoginEnabled =
   process.env.NODE_ENV !== "production" && process.env.AUTH_DEV_LOGIN === "true";
+
+class EmailCodeError extends CredentialsSignin {
+  constructor(problem: EmailCodeProblem) {
+    super();
+    this.code = problem;
+  }
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -17,7 +25,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/" },
   providers: [
     // Without this Google silently reuses the account that is already signed in, so nobody could switch.
-    Google({ authorization: { params: { prompt: "select_account" } } }),
+    // Linking by email is safe here: Google and the emailed code both prove who owns the address (see signIn below).
+    Google({ authorization: { params: { prompt: "select_account" } }, allowDangerousEmailAccountLinking: true }),
+    Credentials({
+      id: "email-code",
+      name: "Email code",
+      credentials: { email: { label: "Email" }, code: { label: "Code" } },
+      async authorize(creds) {
+        const result = await userFromEmailCode(creds?.email, creds?.code);
+        if (!result.user) throw new EmailCodeError(result.problem);
+        return { id: result.user.id, email: result.user.email, name: result.user.name };
+      },
+    }),
     ...(devLoginEnabled
       ? [
           Credentials({
@@ -40,6 +59,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       : []),
   ],
   callbacks: {
+    signIn({ account, profile }) {
+      return account?.provider !== "google" || profile?.email_verified === true;
+    },
     async jwt({ token, user }) {
       if (user?.id) token.uid = user.id;
       return token;

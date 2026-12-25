@@ -10,12 +10,13 @@ const A = ({ href, children }: { href: string; children: string }) => (
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="24 December 2026">
+    <LegalPage title="Privacy Policy" updated="25 December 2026">
       <p>EventsPro helps families and hosts plan the guest list of an event. This page explains what information it holds, why, and who can see it.</p>
 
       <Section title="What we collect">
         <List>
           <li><strong>When you sign in with Google:</strong> your name, email address, profile picture and the sign-in details Google gives us. We never see your Google password.</li>
+          <li><strong>When you sign in with an email code:</strong> your email address, and when you asked for a code.</li>
           <li><strong>When you register to run events:</strong> your name, WhatsApp number, city, the kind of event you plan, and our notes about your account. We use these to approve your account and contact you about it.</li>
           <li><strong>About an event:</strong> its name, date, venue, host and other details the organiser enters, and invitation cards they upload. Anyone who has a card&apos;s link can open that card.</li>
           <li><strong>AI keys:</strong> if an organiser adds their own key for the assistant, we store it encrypted, use it only for that event and never show it again. We also keep the cost of each request, not its text.</li>
@@ -35,7 +36,7 @@ export default function PrivacyPage() {
         <List>
           <li><strong>The event&apos;s team:</strong> the organiser, and the helpers they approve. The organiser decides how much each helper can see. The team can see each other&apos;s names, and organisers can see members&apos; email addresses.</li>
           <li><strong>The people who run this site:</strong> they can open events to give support and keep the service working.</li>
-          <li><strong>Our hosting provider:</strong> Amazon Web Services stores the data for us.</li>
+          <li><strong>Our hosting provider:</strong> Amazon Web Services stores the data for us, and sends and checks the email codes.</li>
           <li><strong>WhatsApp (Meta):</strong> only when a host sends a message through WhatsApp or a guest replies there.</li>
           <li><strong>AI services:</strong> only if the assistant is turned on for the event. What is typed to the assistant, which can include guests&apos; names and numbers, then goes with the event&apos;s lists of functions, groups and places to the service chosen for that event:Anthropic (Claude), Google (Gemini) or OpenAI (ChatGPT). That company&apos;s own terms apply.</li>
           <li><strong>Authorities:</strong> if the law requires it.</li>

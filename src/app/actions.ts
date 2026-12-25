@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { devLoginEnabled, signIn, signOut } from "@/auth";
 import { ApiError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { EMAIL_CODE_MESSAGES, cleanEmail, sendEmailCode, type EmailCodeProblem } from "@/lib/services/email-code";
 import { joinWithToken } from "@/lib/services/members";
 
 /** Only same-site paths, never "//evil.com". */
@@ -14,6 +16,36 @@ function safePath(p: FormDataEntryValue | null): string {
 
 export async function signInWithGoogle(formData: FormData) {
   await signIn("google", { redirectTo: safePath(formData.get("redirectTo")) });
+}
+
+export interface EmailCodeState {
+  step: "email" | "code";
+  email: string;
+  error?: string;
+  notice?: string;
+}
+
+/** One form in two steps: ask for a code, then sign in with it. */
+export async function emailCodeAction(prev: EmailCodeState, formData: FormData): Promise<EmailCodeState> {
+  const intent = formData.get("intent");
+  const typed = String(formData.get("email") ?? "").slice(0, 254);
+  if (intent === "change") return { step: "email", email: typed };
+
+  if (intent !== "verify") {
+    const problem = await sendEmailCode(typed);
+    if (problem) return { step: prev.step, email: typed, error: EMAIL_CODE_MESSAGES[problem] };
+    return { step: "code", email: cleanEmail(typed) ?? typed, notice: prev.step === "code" ? "We sent a new code. The old one no longer works." : undefined };
+  }
+
+  try {
+    await signIn("email-code", { email: typed, code: String(formData.get("code") ?? ""), redirectTo: safePath(formData.get("redirectTo")) });
+  } catch (e) {
+    // A finished sign-in is also thrown: that is how Next.js opens the next page.
+    if (!(e instanceof AuthError)) throw e;
+    const problem = e instanceof CredentialsSignin ? (e.code as EmailCodeProblem) : "UNAVAILABLE";
+    return { step: "code", email: typed, error: EMAIL_CODE_MESSAGES[problem] ?? EMAIL_CODE_MESSAGES.UNAVAILABLE };
+  }
+  return prev;
 }
 
 export async function signInWithDev(formData: FormData) {

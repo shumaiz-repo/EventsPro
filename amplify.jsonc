@@ -11,11 +11,19 @@
     "output_directory": ".amplify"
   },
   "backend": {
-    // EventsPro has its own Google sign-in. Nobody can register with Amplify's.
+    // EventsPro keeps its own sign-in. Amplify only sends and checks the email codes. Nobody can register with a password.
     "auth": {
+      "appName": "EventsPro",
       "emailAndPassword": {
         "enabled": true,
         "disableSignUp": true
+      },
+      "plugins": {
+        "emailOtp": {
+          "enabled": true,
+          "otpLength": 6,
+          "expiresIn": 600
+        }
       }
     }
   }

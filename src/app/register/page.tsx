@@ -8,6 +8,7 @@ import { SignInPanel } from "@/components/SignInPanel";
 import { Card, LinkButton } from "@/components/ui";
 import { FUNCTION_TYPES } from "@/lib/presets";
 import { getCustomer } from "@/lib/services/customers";
+import { emailCodeReady } from "@/lib/services/email-code";
 import { loadPlans } from "@/lib/services/plans";
 import { getCurrentUser } from "@/lib/session";
 import { signOutAction } from "../actions";
@@ -25,7 +26,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
     content = (
       <>
         <h1 className="text-3xl font-bold tracking-tight">Run your own event</h1>
-        <p className="mb-6 mt-2 text-stone-600">Start with your Google account. Then tell us a little about your event, and we will approve your account. It is free during the launch.</p>
+        <p className="mb-6 mt-2 text-stone-600">First sign in{emailCodeReady() ? " with Google or your email" : " with Google"}. Then tell us a little about your event, and we will approve your account. It is free during the launch.</p>
         <SignInPanel redirectTo="/register" />
         <p className="mt-6 text-sm text-stone-500">Only helping with someone else&apos;s event? You do not need to register. Open the invite link the organiser sent you.</p>
       </>

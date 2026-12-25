@@ -32,6 +32,14 @@ Organisers can save a backup in their own Google Drive. In the same Google Cloud
 
 The app never stores access to anyone's Drive. Without this step the Excel download still works.
 
+### Email codes
+
+People without a Google account can sign in with a 6-digit code sent to their email. Amplify sends and checks the codes, and the `auth` part of `amplify.jsonc` turns this on. There is nothing to set up. The option appears once the site runs on Amplify, and not on other hosts.
+
+- Amplify sends about 100 sign-in emails a day for the whole AWS account. EventsPro stops at 90, and at 60 for addresses without an account. One address can ask for 5 codes an hour.
+- The emails come from a shared AWS address with the name EventsPro, so they can land in spam. To use your own address and have no daily limit, set `platform.customEmail.smtp` in the `auth` part, and raise `EMAIL_CODE_LIMITS` in `src/lib/services/email-code.ts`.
+- The same email address always opens the same account, with Google or with a code.
+
 ## 2. Sign in to AWS
 
 ```bash

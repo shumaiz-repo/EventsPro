@@ -1,5 +1,7 @@
 import { devLoginEnabled } from "@/auth";
 import { signInWithDev, signInWithGoogle } from "@/app/actions";
+import { emailCodeReady } from "@/lib/services/email-code";
+import { EmailCodeForm } from "./EmailCodeForm";
 import { Button, inputCls } from "./ui";
 
 export function SignInPanel({ redirectTo = "/" }: { redirectTo?: string }) {
@@ -14,6 +16,12 @@ export function SignInPanel({ redirectTo = "/" }: { redirectTo?: string }) {
           Continue with Google
         </Button>
       </form>
+      {emailCodeReady() && (
+        <>
+          <div className="flex items-center gap-3 text-sm text-stone-500 before:h-px before:flex-1 before:bg-stone-200 after:h-px after:flex-1 after:bg-stone-200">or</div>
+          <EmailCodeForm redirectTo={redirectTo} />
+        </>
+      )}
       {devLoginEnabled && (
         <form action={signInWithDev} className="space-y-2 rounded-xl border border-dashed border-amber-400 bg-amber-50 p-3">
           <p className="text-xs font-semibold text-amber-900">Dev login (local testing only)</p>

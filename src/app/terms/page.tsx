@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Terms of Service" };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="23 December 2026">
+    <LegalPage title="Terms of Service" updated="25 December 2026">
       <p>These terms apply when you use EventsPro. By using it, you agree to them. If you do not agree, please do not use it.</p>
 
       <Section title="The service">
@@ -15,7 +15,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Your account">
-        <p>You sign in with your Google account and must be an adult. Keep that account safe, because you are responsible for what is done with it here.</p>
+        <p>You sign in with your Google account or a code sent to your email, and must be an adult. Keep that account and your email safe, because you are responsible for what is done with it here.</p>
         <p>To run your own events, you register and we approve your account. Please give correct details. We may decline a registration, or pause an account so that it cannot create new events.</p>
       </Section>
 
