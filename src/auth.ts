@@ -16,7 +16,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   pages: { signIn: "/" },
   providers: [
-    Google,
+    // Without this Google silently reuses the account that is already signed in, so nobody could switch.
+    Google({ authorization: { params: { prompt: "select_account" } } }),
     ...(devLoginEnabled
       ? [
           Credentials({
