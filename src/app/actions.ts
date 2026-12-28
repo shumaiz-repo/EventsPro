@@ -1,11 +1,13 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthError, CredentialsSignin } from "next-auth";
 import { devLoginEnabled, signIn, signOut } from "@/auth";
 import { ApiError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { EMAIL_CODE_MESSAGES, cleanEmail, sendEmailCode, type EmailCodeProblem } from "@/lib/services/email-code";
+import { HELPER_COOKIE, helperFunctionId, startHelperSignIn } from "@/lib/services/helper-invites";
 import { joinWithToken } from "@/lib/services/members";
 
 /** Only same-site paths, never "//evil.com". */
@@ -46,6 +48,31 @@ export async function emailCodeAction(prev: EmailCodeState, formData: FormData):
     return { step: "code", email: typed, error: EMAIL_CODE_MESSAGES[problem] ?? EMAIL_CODE_MESSAGES.UNAVAILABLE };
   }
   return prev;
+}
+
+/** Starts a WhatsApp sign-in for an invited helper. The key stays in this browser. */
+export async function helperStartAction(token: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { url, key } = await startHelperSignIn(String(token));
+    (await cookies()).set(HELPER_COOKIE, key, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 3600 });
+    return { url };
+  } catch (e) {
+    if (e instanceof ApiError) return { error: e.message };
+    throw e;
+  }
+}
+
+export async function helperFinishAction(token: string): Promise<{ error: string }> {
+  const jar = await cookies();
+  const functionId = await helperFunctionId(String(token));
+  try {
+    await signIn("helper", { key: jar.get(HELPER_COOKIE)?.value ?? "", redirect: false });
+  } catch (e) {
+    if (!(e instanceof AuthError)) throw e;
+    return { error: "That did not work. Please tap the button and try again." };
+  }
+  jar.delete(HELPER_COOKIE);
+  redirect(functionId ? `/f/${functionId}` : "/");
 }
 
 export async function signInWithDev(formData: FormData) {

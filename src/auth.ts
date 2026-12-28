@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
 import { userFromEmailCode, type EmailCodeProblem } from "@/lib/services/email-code";
+import { userFromHelperKey } from "@/lib/services/helper-invites";
 import { isSuperAdminEmail } from "@/lib/super-admin";
 
 /** Email-only login for local testing of several roles. Never on in production. */
@@ -35,6 +36,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const result = await userFromEmailCode(creds?.email, creds?.code);
         if (!result.user) throw new EmailCodeError(result.problem);
         return { id: result.user.id, email: result.user.email, name: result.user.name };
+      },
+    }),
+    // Only for helpers with a personal invitation, after WhatsApp showed that they have the invited number.
+    Credentials({
+      id: "helper",
+      name: "WhatsApp",
+      credentials: { key: { label: "Key" } },
+      async authorize(creds) {
+        const user = await userFromHelperKey(creds?.key);
+        return user && { id: user.id, name: user.name };
       },
     }),
     ...(devLoginEnabled

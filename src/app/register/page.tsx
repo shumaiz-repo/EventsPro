@@ -31,6 +31,14 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         <p className="mt-6 text-sm text-stone-500">Only helping with someone else&apos;s event? You do not need to register. Open the invite link the organiser sent you.</p>
       </>
     );
+  } else if (!user.email) {
+    content = (
+      <Card className="space-y-3 p-6 text-center">
+        <h1 className="text-xl font-bold">You are signed in as a helper</h1>
+        <p className="text-stone-600">WhatsApp sign-in is only for helping with the event you were invited to. To run your own event, sign out below, then continue with Google or your email.</p>
+        <LinkButton href="/">Back to the event</LinkButton>
+      </Card>
+    );
   } else if (user.isSuperAdmin || customer?.status === "ACTIVE") {
     content = (
       <Card className="space-y-3 p-6 text-center">
@@ -83,7 +91,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       {content}
       {user && (
         <form action={signOutAction} className="mt-6 text-center text-sm text-stone-500">
-          Signed in as {user.email}. <button type="submit" className="min-h-11 font-medium underline">Sign out</button>
+          Signed in as {user.email ?? user.name}. <button type="submit" className="min-h-11 font-medium underline">Sign out</button>
         </form>
       )}
       <LegalLinks className="mt-4" />

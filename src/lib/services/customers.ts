@@ -17,6 +17,7 @@ export const countWaiting = () => prisma.customer.count({ where: { status: "PEND
 /** Sends the registration, or sends it again with changes while it is waiting or was declined. */
 export async function register(user: CurrentUser, input: unknown) {
   if (user.isSuperAdmin) throw errors.forbidden("You run this site, so you do not need to register.");
+  if (!user.email) throw errors.forbidden("You are signed in with WhatsApp, which is only for helping with one event. Sign out, then continue with Google or your email.");
   const { acceptTerms: _, ...data } = registerSchema.parse(input);
   const fields = { ...data, phone: cleanPhoneInput(data.phone), status: "PENDING" as const, termsAcceptedAt: new Date() };
   const again = await prisma.customer.updateMany({ where: { userId: user.id, status: { in: ["PENDING", "DECLINED"] } }, data: { ...fields, decisionNote: null } });

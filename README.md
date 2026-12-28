@@ -8,6 +8,7 @@ It suits weddings, engagements, family gatherings, college reunions and similar 
 
 - **Event setup:** pick a type of event and get matching sub-functions and guest categories. Wedding card details are optional.
 - **Shared guest list:** invite helpers with a link, approve them, and choose what each one can see.
+- **Helpers without email:** invite a helper by mobile number. They sign in by sending one WhatsApp message, and can only open the event they were invited to.
 - **Duplicate check:** numbers are compared without their country code or formatting, so `+971 50 000 0001` and `050 000 0001` match. The same name in the same category is also caught, and the person adding it sees who added the first one.
 - **Numbers when you have them:** only a name is needed. Add the calling number later, and a separate WhatsApp number when it is a different one. Pick the country and type just the number.
 - **Invited by phone:** mark guests you called or visited as invited, one by one or many at once, and list who is still left.
@@ -133,6 +134,17 @@ This is optional and part of the Pro plan. It uses Meta's WhatsApp Business Plat
 
 Enter the values in the event's Settings → WhatsApp. The same page shows the callback address for Meta and sends the message texts for approval. The token and app secret are stored encrypted. An access token can expire, and then sending stops until you enter a new one.
 
+### Inviting helpers by mobile number
+
+For people who do not use email. The event needs a connected WhatsApp sender whose callback address is registered at Meta.
+
+1. The organiser opens Settings → Helpers. A function manager opens Helpers in the menu. Enter a name and WhatsApp number.
+2. Tap **Send link on WhatsApp**. It opens your own WhatsApp, and you press Send. The app sends nothing itself.
+3. The helper opens the link, taps **Continue with WhatsApp** and sends the prepared message to the event's sender.
+4. Meta tells the app which number wrote. If it is the invited number, the page opens the guest list.
+
+The code in the message works once and for 15 minutes. The helper's account belongs to this event only: it cannot register, create events or join others. Everyone else signs in with Google or email. **Remove** closes the event for the helper at once and keeps the guests they added.
+
 ### Plans
 
 | | Free | Lite | Pro |
@@ -244,6 +256,7 @@ Guest lists hold people's names and phone numbers. Don't commit `.env`, exported
 - **Invitation links:** each link is secret and shows only that guest's own details. Team notes are never shown. Correcting a guest's phone number makes a new link, because the old one may be with a stranger.
 - **Sensitive answers:** allergies, access needs and travel plans are personal. Ask only for what you will use, and check the privacy rules in your country.
 - **WhatsApp sender:** names, numbers and messages pass through Meta. Guests who reply STOP get no more messages from the connected sender.
+- **Helpers invited by number:** the organiser and function managers see the number. Whoever has the helper's phone and link can sign in as that helper, so remove helpers who lose their phone.
 - **Assistant:** messages, pictures and the unsaved draft list go to the AI service chosen for the event. Saved guests are not sent. EventsPro stores the cost of each request, not its text.
 
 ## License

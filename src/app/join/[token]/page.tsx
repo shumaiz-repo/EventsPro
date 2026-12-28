@@ -48,7 +48,7 @@ export default async function JoinPage({
                 {preview.requiresApproval && ". The organiser will approve you after you join."}
               </p>
             </div>
-            {user ? (
+            {user?.email ? (
               <form action={joinAction}>
                 <input type="hidden" name="token" value={token} />
                 <p className="mb-3 text-sm text-stone-600">Signed in as {user.email}</p>

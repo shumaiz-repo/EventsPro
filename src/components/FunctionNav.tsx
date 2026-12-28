@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, List, Mail, Settings, UserPlus } from "lucide-react";
+import { BarChart3, List, Mail, Settings, UserPlus, Users } from "lucide-react";
 import type { Perms } from "@/lib/access";
 import { cn } from "./ui";
 
@@ -14,6 +14,8 @@ export function FunctionNav({ functionId, perms, variant }: { functionId: string
     { href: `${base}/add`, label: "Add", icon: UserPlus, show: true },
     { href: `${base}/invitations`, label: "Invites", icon: Mail, show: true },
     { href: `${base}/report`, label: "Report", icon: BarChart3, show: perms.canSeeReport },
+    // The organiser has the same page as a tab in Settings.
+    { href: `${base}/helpers`, label: "Helpers", icon: Users, show: perms.isManager && !perms.canManageSettings },
     { href: `${base}/settings`, label: "Settings", icon: Settings, show: perms.canManageSettings },
   ].filter((i) => i.show);
   const active = (href: string) => {

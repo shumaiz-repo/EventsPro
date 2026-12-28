@@ -19,6 +19,8 @@ import { getFunctionType } from "@/lib/presets";
 import { getAssistantSettings } from "@/lib/services/ai-keys";
 import { AssistantSettings } from "@/components/settings/AssistantSettings";
 import { getProfile, profileCompletion } from "@/lib/services/functions";
+import { HelperManager } from "@/components/HelperManager";
+import { listHelpers } from "@/lib/services/helper-invites";
 import { listInviteLinks, listMembers } from "@/lib/services/members";
 import { listCategories, listLocations, listSubFunctions } from "@/lib/services/setup";
 import { FunctionSettings, ProfileSettings } from "@/components/settings/FunctionSettings";
@@ -40,6 +42,7 @@ const TABS = [
   ["plan", "Plan"],
   ["profile", "Card details"],
   ["sub-functions", "Sub-functions"],
+  ["helpers", "Helpers"],
   ["invites", "Invite links"],
   ["members", "Members"],
   ["categories", "Categories"],
@@ -155,6 +158,8 @@ export default async function SettingsPage({
         }))}
       />
     );
+  } else if (tab === "helpers") {
+    content = <HelperManager functionId={functionId} data={await listHelpers(access)} />;
   } else if (tab === "invites") {
     content = <InviteSettings functionId={functionId} links={await listInviteLinks(access)} />;
   } else if (tab === "members") {

@@ -32,6 +32,9 @@ beforeEach(async () => {
     await prisma.functionRelative.create({ data: { functionId: id, name: "R", relation: "Aunt", side: "BRIDE" } });
     await prisma.aiUsage.create({ data: { ...base, model: "x", inputTokens: 1, outputTokens: 1, costUsd: 2 } });
     await prisma.aiKey.create({ data: { functionId: id, provider: "GEMINI", keyBox: "x", ending: "x", addedBy: "A" } });
+    const helper = await prisma.user.create({ data: { name: "Helper" } });
+    await prisma.helperInvite.create({ data: { functionId: id, token: `h-${id}`, name: "Helper", phoneE164: "+971500000009", userId: helper.id, createdByMembershipId: guest.addedByMembershipId } });
+    await prisma.membership.create({ data: { functionId: id, userId: helper.id, role: "CONTRIBUTOR", status: "APPROVED", displayName: "Helper" } });
     return id;
   };
   [a, b] = [await create(), await create()];
@@ -54,7 +57,7 @@ it("deletes everything of that event, removed guests too, and nothing of others"
   expect(Object.entries(await rows(a)).filter(([, n]) => n > 0)).toEqual([]);
   expect(await rows(b)).toEqual(before);
   expect(await prisma.eventFunction.count()).toBe(1);
-  expect(await prisma.user.count()).toBe(1);
+  expect(await prisma.user.count()).toBe(2); // the organiser, and the other event's helper
   expect((await prisma.aiUsage.aggregate({ _sum: { costUsd: true } }))._sum.costUsd).toBe(4); // the monthly limit still counts it
   expect((await remove(a)).status).toBe(404);
 });

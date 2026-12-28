@@ -77,7 +77,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <Logo />
           <div className="flex min-w-0 items-center gap-2">
-            <span className="hidden truncate text-sm text-stone-500 sm:inline">{user.email}</span>
+            <span className="hidden truncate text-sm text-stone-500 sm:inline">{user.email ?? user.name}</span>
             <form action={signOutAction}>
               <button className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-medium text-stone-600 hover:bg-stone-100" type="submit">
                 <LogOut className="size-4" /> Sign out
@@ -117,7 +117,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             <p className="mt-1 max-w-sm text-stone-600">
               {canCreate
                 ? customer ? "Your account is approved. Create your event, then share an invite link with the people helping you." : "Create one, then share an invite link with the people helping you."
-                : "Ask the organiser for an invite link to join theirs, or register to run your own."}
+                : user.email ? "Ask the organiser for an invite link to join theirs, or register to run your own." : "Ask the organiser to invite you again."}
             </p>
             {canCreate && (
               <LinkButton href="/functions/new" className="mt-6">
@@ -153,7 +153,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             ))}
           </ul>
         )}
-        {!canCreate && !customer && <p className="mt-8 text-center text-sm text-stone-600">Planning your own event? <Link href="/register" className="font-medium text-brand-700 underline">Register free</Link></p>}
+        {!canCreate && !customer && user.email && <p className="mt-8 text-center text-sm text-stone-600">Planning your own event? <Link href="/register" className="font-medium text-brand-700 underline">Register free</Link></p>}
         <LegalLinks className="mt-10" />
       </main>
     </>

@@ -56,7 +56,7 @@ export async function buildBackup(access: Access) {
     prisma.guestMessage.findMany({ where: { ...where, guest: { deletedAt: null } }, include: { guest: { select: { name: true, phoneRaw: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.checkIn.findMany({ where: { ...where, undoneAt: null, guest: { deletedAt: null } }, include: { guest: { select: { name: true, phoneRaw: true } }, subFunction: { select: { name: true } }, membership: { select: { displayName: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.guestRequest.findMany({ where, orderBy: { createdAt: "asc" } }),
-    prisma.membership.findMany({ where, include: { user: { select: { email: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.membership.findMany({ where, include: { user: { select: { email: true, helperInvite: { select: { phoneE164: true } } } } }, orderBy: { createdAt: "asc" } }),
     prisma.functionProfile.findUnique({ where: { functionId: fn.id } }),
     prisma.functionRelative.findMany({ where, orderBy: { sortOrder: "asc" } }),
     prisma.location.findMany({ where }),
@@ -107,8 +107,8 @@ export async function buildBackup(access: Access) {
     requests.map((r) => [at(r.createdAt), r.name, r.phoneRaw, r.locationId ? locationName.get(r.locationId) : "", r.headcount, r.gentsCount, r.ladiesCount, r.kidsCount, r.notes, REQUEST[r.status]]));
   addSheet(wb, "Sub-functions", [["Name", 26], ["Main", 8], ["Date", 12], ["Time", 10], ["Venue", 28], ["Address", 40], ["Map", 40], ["Notes", 40]],
     subs.map((s) => [s.name, s.isMain ? "Yes" : "", day(s.date), s.startTime, s.venueName, s.venueAddress, s.mapUrl, s.notes]));
-  addSheet(wb, "Team", [["Name", 26], ["Email", 32], ["Role", 18], ["Status", 12], ["Joined", 17]],
-    members.map((m) => [m.displayName, m.user.email, ROLE[m.role], MEMBER[m.status], at(m.createdAt)]));
+  addSheet(wb, "Team", [["Name", 26], ["Email or WhatsApp", 32], ["Role", 18], ["Status", 12], ["Joined", 17]],
+    members.map((m) => [m.displayName, m.user.email ?? m.user.helperInvite?.phoneE164, ROLE[m.role], MEMBER[m.status], at(m.createdAt)]));
 
   const contacts = Array.isArray(profile?.rsvpContacts) ? (profile.rsvpContacts as { name: string; phone: string }[]) : [];
   const extra = Object.entries((profile?.extra ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1]);

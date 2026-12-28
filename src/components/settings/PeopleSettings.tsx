@@ -117,6 +117,7 @@ interface Member {
   id: string;
   displayName: string;
   email: string | null;
+  phone: string | null;
   role: keyof typeof ROLE;
   status: "PENDING" | "APPROVED" | "BLOCKED";
   canBrowseAllGuests: boolean;
@@ -155,7 +156,7 @@ export function MemberSettings({ functionId, data }: { functionId: string; data:
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="font-semibold">{m.displayName}</div>
-              <div className="text-xs text-stone-500">{m.email} · {m.guestsAdded} guests added</div>
+              <div className="text-xs text-stone-500">{m.email ?? (m.phone ? `WhatsApp ${m.phone}` : "")} · {m.guestsAdded} guests added</div>
             </div>
             <div className="flex flex-wrap gap-1">
               {m.status === "PENDING" && <Badge tone="amber">Pending</Badge>}

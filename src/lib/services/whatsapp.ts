@@ -9,6 +9,7 @@ import { open, seal } from "../secret-box";
 import { whatsAppSchema, type MessageKind } from "../validation";
 import { siteUrl } from "../address";
 import { answerFromWhatsApp, newToken } from "./rsvp";
+import { helperWrote } from "./helper-invites";
 
 // The official WhatsApp Business Platform (Meta Cloud API). Each event connects its own sender.
 
@@ -311,6 +312,7 @@ async function onStatus(events: string[], s: any) {
 async function onMessage(events: string[], m: any) {
   if (!m?.id) return;
   const from = m.from ? normalizePhone(`+${m.from}`) : null;
+  if (from?.valid && m.type === "text" && (await helperWrote(events, from.e164, String(m.text?.body ?? "")))) return;
   // First the message they replied to, then the last guest we wrote to on this number.
   const quoted = m.context?.id ? await prisma.guestMessage.findUnique({ where: { waMessageId: String(m.context.id) }, include: { guest: true } }) : null;
   let guest = quoted && events.includes(quoted.functionId) && !quoted.guest.deletedAt ? quoted.guest : null;

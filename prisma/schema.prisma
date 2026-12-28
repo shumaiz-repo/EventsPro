@@ -105,6 +105,7 @@ model User {
   sessions      Session[]
   memberships   Membership[]
   customer      Customer?
+  helperInvite  HelperInvite? // set only for helpers who sign in with WhatsApp; they have no email
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 }
@@ -248,6 +249,7 @@ model EventFunction {
   subFunctions SubFunction[]
   memberships  Membership[]
   inviteLinks  InviteLink[]
+  helperInvites HelperInvite[]
   categories   Category[]
   locations    Location[]
   guests       Guest[]
@@ -380,6 +382,43 @@ model InviteLink {
   function         EventFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
 
   @@index([functionId])
+}
+
+/// One helper, invited by name and mobile number. They prove the number by sending a WhatsApp message to the event's sender.
+/// The account made for them belongs to this event only: the organiser holds the sender's app secret, so a message
+/// to that sender must never open anything outside this event.
+model HelperInvite {
+  id                    String         @id @default(cuid())
+  functionId            String
+  token                 String         @unique
+  name                  String
+  phoneE164             String
+  userId                String?        @unique // set when they first sign in
+  createdByMembershipId String
+  revokedAt             DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  function              EventFunction  @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  user                  User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  signIns               HelperSignIn[]
+
+  @@unique([functionId, phoneE164])
+}
+
+/// One try to sign in. The browser keeps a secret key, and the WhatsApp message carries the code.
+model HelperSignIn {
+  id            String       @id @default(cuid())
+  inviteId      String
+  code          String       @unique
+  keyHash       String       @unique
+  expiresAt     DateTime
+  verifiedAt    DateTime? // the code came from the invited number
+  wrongNumberAt DateTime? // the code came from another number
+  usedAt        DateTime?
+  createdAt     DateTime     @default(now())
+  invite        HelperInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+
+  @@index([inviteId, createdAt])
 }
 
 model Category {

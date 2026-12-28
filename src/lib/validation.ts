@@ -263,6 +263,9 @@ export const inviteCreateSchema = z.object({
 
 export const inviteUpdateSchema = z.object({ revoked: z.boolean() });
 
+export const helperCreateSchema = z.object({ name: reqText(2, 80, "Name"), phone: reqText(5, 40, "Mobile number") });
+export const helperUpdateSchema = z.object({ removed: z.boolean() });
+
 export const memberUpdateSchema = z.object({
   status: z.enum(["PENDING", "APPROVED", "BLOCKED"]).optional(),
   role: z.enum(["FUNCTION_MANAGER", "CONTRIBUTOR"]).optional(),

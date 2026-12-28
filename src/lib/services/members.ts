@@ -114,6 +114,7 @@ export async function joinWithToken(user: CurrentUser, token: string) {
   const link = await prisma.inviteLink.findUnique({ where: { token }, include: { function: true } });
   if (!link) throw invalidInvite();
   const functionId = link.functionId;
+  if (!user.email) throw errors.forbidden("You are signed in with WhatsApp, which is only for helping with one event. Sign out, then continue with Google or your email.");
 
   const existing = await loadMembership(user, link.function);
   if (existing) {
@@ -159,7 +160,7 @@ export async function listMembers(access: Access) {
   const [members, ent, approved] = await Promise.all([
     prisma.membership.findMany({
       where: { functionId },
-      include: { user: { select: { email: true, image: true } }, _count: { select: { guestsAdded: { where: { deletedAt: null } } } } },
+      include: { user: { select: { email: true, image: true, helperInvite: { select: { phoneE164: true } } } }, _count: { select: { guestsAdded: { where: { deletedAt: null } } } } },
       orderBy: [{ status: "asc" }, { displayName: "asc" }],
     }),
     getEntitlement(prisma, functionId),
@@ -175,6 +176,7 @@ export async function listMembers(access: Access) {
         id: m.id,
         displayName: m.displayName,
         email: m.user.email,
+        phone: m.user.helperInvite?.phoneE164 ?? null,
         role: m.role,
         status: m.status,
         canBrowseAllGuests: m.canBrowseAllGuests,
@@ -198,7 +200,10 @@ export async function updateMember(access: Access, id: string, input: unknown) {
 
   return prisma.$transaction(async (tx) => {
     const approving = data.status === "APPROVED" && m.status !== "APPROVED";
-    if (approving) await assertCanApproveMember(tx, access.fn.id);
+    if (approving) {
+      await assertCanApproveMember(tx, access.fn.id);
+      await tx.helperInvite.updateMany({ where: { functionId: access.fn.id, userId: m.userId }, data: { revokedAt: null } });
+    }
     const updated = await tx.membership.update({
       where: { id: m.id },
       data: {

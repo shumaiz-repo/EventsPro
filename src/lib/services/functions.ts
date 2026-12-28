@@ -36,6 +36,7 @@ function profileData(p: ProfileInput | undefined) {
 /** The site owner always may. Approved customers may, up to a number of events, and everyone else only when sign-up is open. */
 export async function canCreateFunctions(user: CurrentUser): Promise<{ allowed: boolean; reason?: string; planKey: string }> {
   if (user.isSuperAdmin) return { allowed: true, planKey: "PRO" }; // the site owner can change it on the Site page
+  if (!user.email) return { allowed: false, planKey: FREE_PLAN, reason: "You are signed in with WhatsApp, which is only for helping with one event. Sign out, then continue with Google or your email." };
   const [site, customer] = await Promise.all([getSite(), prisma.customer.findUnique({ where: { userId: user.id }, include: { subscription: true } })]);
   const planKey = (customer?.status === "ACTIVE" && customer.subscription?.planKey) || FREE_PLAN;
   if (customer?.status === "PAUSED") return { allowed: false, planKey, reason: "Your account is paused, so you cannot create new events." };
@@ -180,6 +181,7 @@ export async function deleteFunction(access: Access, input: unknown) {
     // Locked first, so nobody can add a guest halfway through.
     await tx.$queryRaw`SELECT 1 AS ok FROM "Function" WHERE id = ${id} FOR UPDATE`;
     await tx.guest.deleteMany({ where: { functionId: id } }); // before the members who added them
+    await tx.user.deleteMany({ where: { helperInvite: { functionId: id } } }); // accounts made only for this event
     const { count } = await tx.eventFunction.deleteMany({ where: { id } });
     if (!count) throw errors.notFound("Function not found.");
   }, { timeout: 30_000 });
