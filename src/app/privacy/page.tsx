@@ -38,7 +38,7 @@ export default function PrivacyPage() {
           <li><strong>The event&apos;s team:</strong> the organiser, and the helpers they approve. The organiser decides how much each helper can see. The team can see each other&apos;s names, and organisers can see members&apos; email addresses. Organisers and function managers can see the numbers of helpers invited by mobile number.</li>
           <li><strong>The people who run this site:</strong> they can open events to give support and keep the service working.</li>
           <li><strong>Our hosting provider:</strong> Amazon Web Services stores the data for us, and sends and checks the email codes.</li>
-          <li><strong>WhatsApp (Meta):</strong> only when a host sends a message through WhatsApp a guest replies there, or a helper signs in with WhatsApp.</li>
+          <li><strong>WhatsApp (Meta):</strong> only when a host sends a message through WhatsApp, a guest replies there, or a helper signs in with WhatsApp.</li>
           <li><strong>AI services:</strong> only if the assistant is turned on for the event. What is typed to the assistant, which can include guests&apos; names and numbers, then goes with the event&apos;s lists of functions, groups and places to the service chosen for that event:Anthropic (Claude), Google (Gemini) or OpenAI (ChatGPT). That company&apos;s own terms apply.</li>
           <li><strong>Authorities:</strong> if the law requires it.</li>
         </List>

@@ -165,23 +165,34 @@ export async function helperTryState(token: string, key: string | undefined): Pr
   return s ? stateOf(s) : "EXPIRED";
 }
 
+export interface HelperReply { functionId: string; body: string; button?: { text: string; url: string } }
+
 /**
  * Called for each text Meta passes on. `events` are the events that this sender belongs to.
- * True when the text was a helper's code, so it is not treated as a guest's message.
+ * Null when the text was not a helper's code. Otherwise it is not a guest's message, and `reply` is the
+ * answer they are waiting for, given once.
  */
-export async function helperWrote(events: string[], from: string, text: string): Promise<boolean> {
+export async function helperWrote(events: string[], from: string, text: string): Promise<{ reply?: HelperReply } | null> {
   const code = /\bEP-([A-Z0-9]{8})\b/i.exec(text)?.[1]?.toUpperCase();
-  if (!code) return false;
-  const s = await prisma.helperSignIn.findUnique({ where: { code }, include: { invite: true } });
-  if (!s || !events.includes(s.invite.functionId)) return false;
+  if (!code) return null;
+  const s = await prisma.helperSignIn.findUnique({ where: { code }, include: { invite: { include: { function: { select: { name: true } } } } } });
+  if (!s || !events.includes(s.invite.functionId)) return null;
   const now = new Date();
-  if (stateOf(s, now) === "EXPIRED" || s.verifiedAt || s.invite.revokedAt) return true;
-  await prisma.helperSignIn.updateMany({
-    where: { id: s.id, verifiedAt: null },
+  if (stateOf(s, now) === "EXPIRED" || s.verifiedAt || s.invite.revokedAt) return {};
+  const right = from === s.invite.phoneE164;
+  const { count } = await prisma.helperSignIn.updateMany({
+    // Meta can send the same message twice, and only the first one gets an answer.
+    where: { id: s.id, verifiedAt: null, ...(right ? {} : { wrongNumberAt: null }) },
     // From here they get the full time again to come back to the page.
-    data: from === s.invite.phoneE164 ? { verifiedAt: now, expiresAt: new Date(now.getTime() + HELPER_LIMITS.codeMinutes * MINUTE) } : { wrongNumberAt: now },
+    data: right ? { verifiedAt: now, expiresAt: new Date(now.getTime() + HELPER_LIMITS.codeMinutes * MINUTE) } : { wrongNumberAt: now },
   });
-  return true;
+  if (!count) return {};
+  const { functionId, name, phoneE164, token } = s.invite;
+  return {
+    reply: right
+      ? { functionId, body: `Thank you ${name}, your number is confirmed. ✅\n\nTap the button below to add guests for ${s.invite.function.name}.`, button: { text: "Open guest list", url: helperUrl(token) } }
+      : { functionId, body: `This is not the invited number. Please send the message from the WhatsApp number ending in ${phoneE164.slice(-4)}, or ask the person who invited you to add this number.` },
+  };
 }
 
 /** Turns a confirmed try into the helper's account, once. The first time it also adds them to the event. */

@@ -21,6 +21,8 @@ const FATIMA = "971500000001";
 let fnId: string;
 let admin: { id: string };
 let calls: string[];
+let sent: any[]; // what went out on WhatsApp
+let sendFails: boolean;
 
 const q = (id = fnId) => `/x?functionId=${id}`;
 const newEvent = async () => (await call(functionsRoute.POST, { method: "POST", url: "/x", body: WEDDING })).json.id as string;
@@ -60,8 +62,14 @@ async function signInHelper(from = FATIMA) {
 beforeEach(async () => {
   await resetDb();
   calls = [];
-  vi.stubGlobal("fetch", async (url: string) => {
+  sent = [];
+  sendFails = false;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     calls.push(url);
+    if (url.endsWith("/messages")) {
+      sent.push(JSON.parse(String(init?.body)));
+      return sendFails ? Response.json({ error: { message: "no" } }, { status: 400 }) : Response.json({ messages: [{ id: `wamid.${sent.length}` }] });
+    }
     return Response.json(url.includes("fields=display") ? { display_phone_number: "+971 50 999 9999", verified_name: "Rose Events" } : { success: true });
   });
   admin = await makeUser(ADMIN_EMAIL);
@@ -97,10 +105,11 @@ describe("who can invite", () => {
     expect((await list()).ready).toBe(false);
   });
 
-  it("sends nothing by itself", async () => {
+  it("sends nothing until the helper writes", async () => {
     calls = [];
     await invite();
-    await signInHelper();
+    await startHelperSignIn((await inviteRow()).token);
+    await list();
     expect(calls).toEqual([]);
     const [h] = (await list()).helpers;
     expect(h.shareUrl).toContain(`https://wa.me/${FATIMA}?text=`);
@@ -157,6 +166,34 @@ describe("signing in", () => {
     expect(await stateFor(token, late.key)).toBe("EXPIRED");
     for (const bad of ["", null, undefined, 5, "guess"]) expect(await userFromHelperKey(bad)).toBeNull();
     expect(await prisma.user.count()).toBe(1);
+  });
+
+  it("answers once with a button to the guest list, and goes on when that fails", async () => {
+    const { token } = await inviteRow();
+    const first = await startHelperSignIn(token);
+    await wrote(FATIMA, textOf(first.url));
+    await wrote(FATIMA, textOf(first.url));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: FATIMA, type: "interactive", interactive: { type: "cta_url", action: { parameters: { display_text: "Open guest list" } } } });
+    expect(sent[0].interactive.action.parameters.url).toMatch(new RegExp(`/helper/${token}$`));
+    expect(sent[0].interactive.body.text).toContain("Fatima");
+
+    // Another phone is told which number to use, without a link.
+    const second = await startHelperSignIn(token);
+    await wrote("971500000099", textOf(second.url));
+    await wrote("971500000099", textOf(second.url));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ to: "971500000099", type: "text" });
+    expect(sent[1].text.body).toContain("0001");
+    expect(sent[1].text.body).not.toContain(token);
+    await wrote(FATIMA, "Hello, is anybody there?");
+    await wrote(FATIMA, "My code: EP-AAAAAAAA");
+    expect(sent).toHaveLength(2);
+
+    sendFails = true;
+    expect(await wrote(FATIMA, textOf(second.url))).toBe(200);
+    expect(sent).toHaveLength(3);
+    expect(await userFromHelperKey(second.key)).not.toBeNull();
   });
 
   it("does not let another organiser's sender confirm a helper of this event", async () => {

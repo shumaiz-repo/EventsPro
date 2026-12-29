@@ -9,7 +9,7 @@ import { open, seal } from "../secret-box";
 import { whatsAppSchema, type MessageKind } from "../validation";
 import { siteUrl } from "../address";
 import { answerFromWhatsApp, newToken } from "./rsvp";
-import { helperWrote } from "./helper-invites";
+import { helperWrote, type HelperReply } from "./helper-invites";
 
 // The official WhatsApp Business Platform (Meta Cloud API). Each event connects its own sender.
 
@@ -97,6 +97,24 @@ export async function sendTemplate(conn: Conn, kind: MessageKind, to: string, v:
 
 export async function sendText(conn: Conn, to: string, body: string): Promise<string> {
   return messageId(await graph(conn.token, `${conn.phoneNumberId}/messages`, { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body } }));
+}
+
+/** Tells a helper that their code arrived. They can go on without it, so a failure here stops nothing. */
+async function answerHelper(to: string, { functionId, body, button }: HelperReply) {
+  try {
+    const conn = await openConnection(functionId);
+    if (!conn) return;
+    if (!button) return void (await sendText(conn, to, body));
+    await graph(conn.token, `${conn.phoneNumberId}/messages`, {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: { type: "cta_url", body: { text: body }, action: { name: "cta_url", parameters: { display_text: button.text, url: button.url } } },
+    });
+  } catch (e) {
+    console.error("The answer to a helper was not sent:", e instanceof Error ? e.message : e);
+  }
 }
 
 function messageId(r: any): string {
@@ -312,7 +330,11 @@ async function onStatus(events: string[], s: any) {
 async function onMessage(events: string[], m: any) {
   if (!m?.id) return;
   const from = m.from ? normalizePhone(`+${m.from}`) : null;
-  if (from?.valid && m.type === "text" && (await helperWrote(events, from.e164, String(m.text?.body ?? "")))) return;
+  const helper = from?.valid && m.type === "text" ? await helperWrote(events, from.e164, String(m.text?.body ?? "")) : null;
+  if (helper) {
+    if (helper.reply) await answerHelper(String(m.from), helper.reply);
+    return;
+  }
   // First the message they replied to, then the last guest we wrote to on this number.
   const quoted = m.context?.id ? await prisma.guestMessage.findUnique({ where: { waMessageId: String(m.context.id) }, include: { guest: true } }) : null;
   let guest = quoted && events.includes(quoted.functionId) && !quoted.guest.deletedAt ? quoted.guest : null;

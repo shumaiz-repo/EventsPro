@@ -139,9 +139,9 @@ Enter the values in the event's Settings → WhatsApp. The same page shows the c
 For people who do not use email. The event needs a connected WhatsApp sender whose callback address is registered at Meta.
 
 1. The organiser opens Settings → Helpers. A function manager opens Helpers in the menu. Enter a name and WhatsApp number.
-2. Tap **Send link on WhatsApp**. It opens your own WhatsApp, and you press Send. The app sends nothing itself.
+2. Tap **Send link on WhatsApp**. It opens your own WhatsApp, and you press Send.
 3. The helper opens the link, taps **Continue with WhatsApp** and sends the prepared message to the event's sender.
-4. Meta tells the app which number wrote. If it is the invited number, the page opens the guest list.
+4. Meta tells the app which number wrote. If it is the invited number, the event's sender answers with a button that opens the guest list, and the page they came from opens it too. Another number gets a note about which number to use. Meta may charge for these answers.
 
 The code in the message works once and for 15 minutes. The helper's account belongs to this event only: it cannot register, create events or join others. Everyone else signs in with Google or email. **Remove** closes the event for the helper at once and keeps the guests they added.
 

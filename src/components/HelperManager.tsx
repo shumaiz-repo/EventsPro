@@ -90,7 +90,7 @@ export function HelperManager({ functionId, data }: { functionId: string; data: 
           </Card>
         );
       })}
-      {data.helpers.length > 0 && <p className="text-sm text-stone-500">The link opens in your own WhatsApp, and you press Send. EventsPro sends nothing. A link works only with the number you entered.</p>}
+      {data.helpers.length > 0 && <p className="text-sm text-stone-500">The link opens in your own WhatsApp, and you press Send. When the helper writes to the event's WhatsApp number, they get one answer with a button to the guest list. A link works only with the number you entered.</p>}
       {toastNode}
     </div>
   );

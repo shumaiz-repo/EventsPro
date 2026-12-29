@@ -57,11 +57,9 @@ export function HelperSignIn({ token, phoneEnding, started }: Props) {
       if (document.hidden) return;
       const r = await api<{ state: HelperTry }>(`/api/helper-sign-in/${encodeURIComponent(token)}`).catch(() => null);
       if (stop || !r) return;
-      setState(r.state);
-      if (r.state === "EXPIRED") {
-        setUrl("");
-        setError("This page was open for too long. Please try again.");
-      }
+      // Too old, or the button in WhatsApp already signed them in. The server knows which.
+      if (r.state === "EXPIRED") window.location.reload();
+      else setState(r.state);
     };
     const timer = setInterval(check, 2500);
     document.addEventListener("visibilitychange", check); // at once when they come back from WhatsApp
@@ -100,8 +98,9 @@ export function HelperSignIn({ token, phoneEnding, started }: Props) {
     return (
       <div className="space-y-4">
         <div role="status" className="space-y-2 rounded-xl bg-brand-50 p-4 text-brand-900">
-          <p className="text-lg font-semibold">Press Send in WhatsApp, then come back here.</p>
-          <p>Do not change the message. This page opens the guest list by itself.</p>
+          <p className="text-lg font-semibold">Press Send in WhatsApp.</p>
+          <p>You get an answer with a button that opens the guest list. You can also come back to this page.</p>
+          <p>Do not change the message.</p>
         </div>
         {state === "WRONG_NUMBER" && (
           <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-900">
@@ -118,7 +117,7 @@ export function HelperSignIn({ token, phoneEnding, started }: Props) {
       <ol className="list-decimal space-y-1 pl-5 text-stone-700">
         <li>Tap the green button. WhatsApp opens with a message.</li>
         <li>Press Send.</li>
-        <li>Come back to this page.</li>
+        <li>Tap <strong>Open guest list</strong> in the answer you get, or come back to this page.</li>
       </ol>
       {button("Continue with WhatsApp", true)}
       <p className="text-sm text-stone-500">Use the WhatsApp number ending in {phoneEnding}. You do not need an email or a password.</p>
