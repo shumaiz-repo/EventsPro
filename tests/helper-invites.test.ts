@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as functionsRoute from "@/app/api/functions/route";
@@ -175,7 +175,7 @@ describe("signing in", () => {
     await wrote(FATIMA, textOf(first.url));
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: FATIMA, type: "interactive", interactive: { type: "cta_url", action: { parameters: { display_text: "Open guest list" } } } });
-    expect(sent[0].interactive.action.parameters.url).toMatch(new RegExp(`/helper/${token}$`));
+    expect(sent[0].interactive.action.parameters.url).toMatch(new RegExp(`/helper/${token}\\?key=[\\w-]{43}$`));
     expect(sent[0].interactive.body.text).toContain("Fatima");
 
     // Another phone is told which number to use, without a link.
@@ -194,6 +194,39 @@ describe("signing in", () => {
     expect(await wrote(FATIMA, textOf(second.url))).toBe(200);
     expect(sent).toHaveLength(3);
     expect(await userFromHelperKey(second.key)).not.toBeNull();
+  });
+
+  it("signs in from the button alone, in a browser that knows nothing", async () => {
+    const { token } = await inviteRow();
+    const tried = await startHelperSignIn(token);
+    await wrote(FATIMA, textOf(tried.url));
+    const linkKey = new URL(sent[0].interactive.action.parameters.url).searchParams.get("key")!;
+    expect(linkKey).not.toBe(tried.key);
+    expect(await getHelperPage(token, undefined, linkKey)).toMatchObject({ linkWorks: true, started: null });
+    expect(await getHelperPage(token, undefined, "guess")).toMatchObject({ linkWorks: false });
+
+    const user = (await userFromHelperKey(linkKey))!;
+    expect(user.name).toBe("Fatima");
+    expect(await userFromHelperKey(linkKey)).toBeNull(); // works once
+    expect(await getHelperPage(token, undefined, linkKey)).toMatchObject({ linkWorks: false });
+    // The page they came from still opens too, for the same person.
+    expect((await userFromHelperKey(tried.key))?.id).toBe(user.id);
+
+    // It is not a code to send, does not use up their tries, and ends after a day or when they are removed.
+    await startHelperSignIn(token);
+    const { code } = await prisma.helperSignIn.findFirstOrThrow({ where: { code: { startsWith: "LINK-" } } });
+    await wrote(FATIMA, `My code: EP-${code.slice(5)}`);
+    expect(sent).toHaveLength(1);
+    const keys: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      await wrote(FATIMA, textOf((await startHelperSignIn(token)).url));
+      keys.push(new URL(sent.at(-1).interactive.action.parameters.url).searchParams.get("key")!);
+    }
+    await prisma.helperSignIn.updateMany({ where: { keyHash: createHash("sha256").update(keys[0]).digest("hex") }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(await userFromHelperKey(keys[0])).toBeNull();
+    await setRemoved((await inviteRow()).id, true);
+    expect(await getHelperPage(token, undefined, keys[1])).toBeNull();
+    expect(await userFromHelperKey(keys[1])).toBeNull();
   });
 
   it("does not let another organiser's sender confirm a helper of this event", async () => {

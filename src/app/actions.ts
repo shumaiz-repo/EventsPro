@@ -62,11 +62,12 @@ export async function helperStartAction(token: string): Promise<{ url?: string; 
   }
 }
 
-export async function helperFinishAction(token: string): Promise<{ error: string }> {
+/** `linkKey` comes from the button in the WhatsApp answer. Without it, the key of this browser counts. */
+export async function helperFinishAction(token: string, linkKey?: string): Promise<{ error: string }> {
   const jar = await cookies();
   const functionId = await helperFunctionId(String(token));
   try {
-    await signIn("helper", { key: jar.get(HELPER_COOKIE)?.value ?? "", redirect: false });
+    await signIn("helper", { key: linkKey ?? jar.get(HELPER_COOKIE)?.value ?? "", redirect: false });
   } catch (e) {
     if (!(e instanceof AuthError)) throw e;
     return { error: "That did not work. Please tap the button and try again." };

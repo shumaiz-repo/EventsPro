@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { HelperLink } from "@/components/HelperLink";
 import { HelperSignIn } from "@/components/HelperSignIn";
 import { LegalLinks } from "@/components/Legal";
 import { Logo } from "@/components/Logo";
@@ -11,9 +12,11 @@ import { getCurrentUser } from "@/lib/session";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Help with the guest list", robots: { index: false } };
 
-export default async function HelperPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function HelperPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ key?: string | string[] }> }) {
   const { token } = await params;
-  const [page, user] = await Promise.all([getHelperPage(token, (await cookies()).get(HELPER_COOKIE)?.value), getCurrentUser()]);
+  const { key } = await searchParams;
+  const linkKey = typeof key === "string" ? key : undefined;
+  const [page, user] = await Promise.all([getHelperPage(token, (await cookies()).get(HELPER_COOKIE)?.value, linkKey), getCurrentUser()]);
   if (page && user && user.id === page.userId) redirect(`/f/${page.functionId}`);
 
   return (
@@ -36,7 +39,9 @@ export default async function HelperPage({ params }: { params: Promise<{ token: 
                 You are signed in as {user.email ?? user.name}. If you continue, this browser changes to {page.name}.
               </p>
             )}
-            {page.ready ? (
+            {page.linkWorks && linkKey ? (
+              <HelperLink token={token} linkKey={linkKey} askFirst={!!user} />
+            ) : page.ready ? (
               <HelperSignIn token={token} phoneEnding={page.phoneEnding} started={page.started} />
             ) : (
               <p className="rounded-xl bg-amber-50 p-3 text-amber-900">WhatsApp is not connected for this event right now. Please tell the organiser.</p>

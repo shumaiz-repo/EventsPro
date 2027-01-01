@@ -14,10 +14,11 @@ import { helperCreateSchema, helperUpdateSchema } from "../validation";
 
 const MINUTE = 60_000;
 export const HELPER_COOKIE = "ep_helper";
-export const HELPER_LIMITS = { codeMinutes: 15, triesAnHour: 10 };
+export const HELPER_LIMITS = { codeMinutes: 15, triesAnHour: 10, linkHours: 24 };
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // none that look alike
+const LINK = "LINK-"; // marks the sign-in behind the button in our answer, which nobody has to type
 const newCode = () => Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
 /** The digits of the event's WhatsApp sender, or null when it has none it may use. */
@@ -127,13 +128,14 @@ export const helperFunctionId = async (token: string) => (await openInvite(token
 const chatUrl = (sender: string, h: HelperInvite & { function: { name: string } }, code: string) =>
   `https://wa.me/${sender}?text=${encodeURIComponent(`Hello, this is ${h.name}. I want to open the guest list for ${h.function.name}.\nMy code: EP-${code}`)}`;
 
-export async function getHelperPage(token: string, key: string | undefined) {
+export async function getHelperPage(token: string, key: string | undefined, linkKey?: string) {
   const h = await openInvite(token);
   if (!h) return null;
   const sender = await senderNumber(h.functionId);
   // Opening WhatsApp can close the page, so a try that already started goes on.
   const started = key && sender ? await prisma.helperSignIn.findFirst({ where: { keyHash: hash(key), inviteId: h.id } }) : null;
   const state = started && stateOf(started);
+  const link = linkKey ? await prisma.helperSignIn.findFirst({ where: { keyHash: hash(linkKey), inviteId: h.id } }) : null;
   return {
     functionId: h.functionId,
     userId: h.userId,
@@ -141,6 +143,7 @@ export async function getHelperPage(token: string, key: string | undefined) {
     eventName: h.function.name,
     phoneEnding: h.phoneE164.slice(-4),
     ready: !!sender,
+    linkWorks: !!link && stateOf(link) === "VERIFIED",
     started: started && sender && state && state !== "EXPIRED" ? { state, url: chatUrl(sender, h, started.code) } : null,
   };
 }
@@ -151,8 +154,8 @@ export async function startHelperSignIn(token: string): Promise<{ url: string; k
   const sender = await senderNumber(h.functionId);
   if (!sender) throw errors.invalid("WhatsApp is not connected for this event. Please tell the organiser.");
   const now = Date.now();
-  await prisma.helperSignIn.deleteMany({ where: { inviteId: h.id, createdAt: { lt: new Date(now - 60 * MINUTE) } } });
-  if ((await prisma.helperSignIn.count({ where: { inviteId: h.id } })) >= HELPER_LIMITS.triesAnHour) throw new ApiError(429, "TOO_MANY", "Too many tries. Please wait an hour and try again.");
+  await prisma.helperSignIn.deleteMany({ where: { inviteId: h.id, createdAt: { lt: new Date(now - 60 * MINUTE) }, expiresAt: { lt: new Date(now) } } });
+  if ((await prisma.helperSignIn.count({ where: { inviteId: h.id, createdAt: { gte: new Date(now - 60 * MINUTE) }, NOT: { code: { startsWith: LINK } } } })) >= HELPER_LIMITS.triesAnHour) throw new ApiError(429, "TOO_MANY", "Too many tries. Please wait an hour and try again.");
   const key = randomBytes(32).toString("base64url");
   const code = newCode();
   await prisma.helperSignIn.create({ data: { inviteId: h.id, code, keyHash: hash(key), expiresAt: new Date(now + HELPER_LIMITS.codeMinutes * MINUTE) } });
@@ -188,9 +191,17 @@ export async function helperWrote(events: string[], from: string, text: string):
   });
   if (!count) return {};
   const { functionId, name, phoneE164, token } = s.invite;
+  // Phones often open the button in another browser than the one they started in, which knows nothing of this try.
+  // The answer goes only to the confirmed number, so its button may sign them in by itself, once.
+  const linkKey = randomBytes(32).toString("base64url");
+  if (right) {
+    await prisma.helperSignIn.create({
+      data: { inviteId: s.inviteId, code: LINK + newCode(), keyHash: hash(linkKey), verifiedAt: now, expiresAt: new Date(now.getTime() + HELPER_LIMITS.linkHours * 60 * MINUTE) },
+    });
+  }
   return {
     reply: right
-      ? { functionId, body: `Thank you ${name}, your number is confirmed. ✅\n\nTap the button below to add guests for ${s.invite.function.name}.`, button: { text: "Open guest list", url: helperUrl(token) } }
+      ? { functionId, body: `Thank you ${name}, your number is confirmed. ✅\n\nTap the button below to add guests for ${s.invite.function.name}.`, button: { text: "Open guest list", url: `${helperUrl(token)}?key=${linkKey}` } }
       : { functionId, body: `This is not the invited number. Please send the message from the WhatsApp number ending in ${phoneE164.slice(-4)}, or ask the person who invited you to add this number.` },
   };
 }
